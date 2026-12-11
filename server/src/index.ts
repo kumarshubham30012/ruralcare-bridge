@@ -7,6 +7,10 @@ const db = createDatabaseClient(env.DATABASE_URL)
 const app = createApp({
   clientOrigin: env.CLIENT_ORIGIN,
   pingDatabase: db.pingDatabase,
+  prisma: db.prisma,
+  jwtSecret: env.JWT_SECRET,
+  jwtExpiresIn: env.JWT_EXPIRES_IN,
+  nodeEnv: env.NODE_ENV,
 })
 
 const server = app.listen(env.PORT, () => {

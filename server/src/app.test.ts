@@ -1,6 +1,7 @@
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from './app.js'
+import { loadEnv } from './config/env.js'
 import { createDatabaseClient, type DatabaseClient } from './db/prisma.js'
 import { loadTestEnv } from './test/dbGuard.js'
 
@@ -46,9 +47,14 @@ describe('GET /api/health', () => {
     })
 
     it('pings PostgreSQL ruralcare_test via Prisma and returns 200 ok', async () => {
+      const env = loadEnv()
       const app = createApp({
-        clientOrigin: 'http://localhost:5173',
+        clientOrigin: env.CLIENT_ORIGIN,
         pingDatabase: db.pingDatabase,
+        prisma: db.prisma,
+        jwtSecret: env.JWT_SECRET,
+        jwtExpiresIn: env.JWT_EXPIRES_IN,
+        nodeEnv: env.NODE_ENV,
       })
 
       const response = await request(app).get('/api/health')
