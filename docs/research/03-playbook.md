@@ -1,0 +1,1 @@
+The playbook doc (download it as Markdown, or copy all its text)

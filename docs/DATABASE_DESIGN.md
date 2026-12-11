@@ -1,0 +1,245 @@
+# RuralCare Bridge — Database Design
+
+## 1. Design Principles (Offline-First from Day One)
+
+Per Phase 0 architectural requirements and `AGENTS.md`:
+1. **Client-Generated UUIDs (`UUID` primary keys):** Every record created offline (`patients`, `consent_records`, `consultation_requests`, `clinical_observations`, `consultation_messages`) uses a client-generated UUIDv4 as its primary key (`DEFAULT gen_random_uuid()` only as server fallback). Offline devices never depend on server auto-increment sequences to link child records.
+2. **Idempotency Keys (`sync_idempotency_keys`):** Every mutation sent from an offline outbox carries a unique `idempotency_key` (`UUID`) scoped to `actor_user_id`. Replayed requests return the original outcome without creating duplicate records.
+3. **Revision Numbers on Mutable Entities:** Mutable tables (`patients`, `consultation_requests`, `doctor_notes`, `referrals`, `follow_ups`, `users`) store `revision INTEGER NOT NULL DEFAULT 1` and `has_unresolved_conflict BOOLEAN NOT NULL DEFAULT FALSE`. Updates require `expected_revision`; mismatches are preserved in `sync_conflicts` rather than overwriting.
+4. **Append-Only Clinical Observations (`clinical_observations`):** Vitals and symptom observations are **immutable**. Corrections or second readings from another device append new rows rather than updating or deleting prior rows (`AGENTS.md`; `RESEARCH_NOTES.md` §1.8).
+5. **Strict AI Draft vs. Doctor Note Separation:** `ai_drafts` and `doctor_notes` are physically separate tables with distinct permissions (`AGENTS.md`).
+6. **Fictional Data Only:** Seed and test data represent fictional Nabha residents and fictional clinicians (`AGENTS.md`).
+
+---
+
+## 2. Entity-Relationship Overview
+
+```mermaid
+erDiagram
+  users ||--o| doctor_profiles : "has (if doctor)"
+  users ||--o{ patients : "registers"
+  patients ||--o{ consent_records : "grants"
+  patients ||--o{ consultation_requests : "has"
+  consultation_requests ||--o{ clinical_observations : "includes (append-only)"
+  consultation_requests ||--o| ai_drafts : "summarized by (Draft)"
+  consultation_requests ||--o{ consultation_messages : "has thread"
+  consultation_requests ||--o| doctor_notes : "finalized by"
+  consultation_requests ||--o{ referrals : "triggers"
+  consultation_requests ||--o{ follow_ups : "schedules"
+  users ||--o{ sync_idempotency_keys : "submits"
+  users ||--o{ audit_logs : "performs"
+```
+
+---
+
+## 3. Core Tables & Columns
+
+### 3.1 `users` & `doctor_profiles`
+- **`users`**:
+  - `id` (`UUID`, PK)
+  - `username` (`TEXT`, UNIQUE, NOT NULL)
+  - `password_hash` (`TEXT`, NOT NULL)
+  - `role` (`TEXT`, NOT NULL, `CHECK (role IN ('patient','health_worker','doctor','admin'))`)
+  - `display_name` (`TEXT`, NOT NULL)
+  - `facility_name` (`TEXT`, nullable — e.g., fictional Nabha PHC/Sub-Centre)
+  - `preferred_language` (`TEXT`, NOT NULL DEFAULT `'en'`)
+  - `is_active` (`BOOLEAN`, NOT NULL DEFAULT `TRUE`)
+  - `failed_login_attempts` (`INTEGER`, NOT NULL DEFAULT `0`)
+  - `locked_until` (`TIMESTAMPTZ`, nullable)
+  - `revision` (`INTEGER`, NOT NULL DEFAULT `1`)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+  - `updated_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+- **`doctor_profiles`** *(fictional demo verification workflow only; `RESEARCH_NOTES.md` §1.7, §6)*:
+  - `user_id` (`UUID`, PK, FK -> `users.id`)
+  - `full_name` (`TEXT`, NOT NULL)
+  - `qualification` (`TEXT`, NOT NULL)
+  - `registration_number` (`TEXT`, NOT NULL)
+  - `registration_council` (`TEXT`, NOT NULL)
+  - `verification_status` (`TEXT`, NOT NULL DEFAULT `'pending'`, `CHECK (verification_status IN ('pending','verified','rejected'))`)
+  - `is_demo_credential` (`BOOLEAN`, NOT NULL DEFAULT `TRUE`, `CHECK (is_demo_credential = TRUE)`)
+  - `reviewed_by_admin_id` (`UUID`, nullable, FK -> `users.id`)
+  - `reviewed_at` (`TIMESTAMPTZ`, nullable)
+  - `review_notes` (`TEXT`, nullable)
+
+### 3.2 `patients` (Mutable, Revisioned, Client-UUID)
+- `id` (`UUID`, PK — client-generated)
+- `linked_user_id` (`UUID`, nullable, FK -> `users.id` — allows patient self-view login)
+- `patient_code` (`TEXT`, UNIQUE — human-readable fictional ID, e.g., `NBH-0001`)
+- `full_name` (`TEXT`, NOT NULL)
+- `age_years` (`INTEGER`, NOT NULL, `CHECK (age_years >= 0 AND age_years <= 120)`)
+- `sex` (`TEXT`, NOT NULL, `CHECK (sex IN ('female','male','other','prefer_not_to_say'))`)
+- `village_locality` (`TEXT`, NOT NULL)
+- `phone_number` (`TEXT`, nullable)
+- `preferred_language` (`TEXT`, NOT NULL DEFAULT `'en'`)
+- `registered_by_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
+- `device_id` (`TEXT`, NOT NULL)
+- `revision` (`INTEGER`, NOT NULL DEFAULT `1`)
+- `has_unresolved_conflict` (`BOOLEAN`, NOT NULL DEFAULT `FALSE`)
+- `server_seq` (`BIGSERIAL`, NOT NULL)
+- `created_at_client` (`TIMESTAMPTZ`, NOT NULL)
+- `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+- `updated_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+### 3.3 `consent_records` (Append-Only)
+- `id` (`UUID`, PK — client-generated)
+- `patient_id` (`UUID`, NOT NULL, FK -> `patients.id`)
+- `consent_version` (`TEXT`, NOT NULL — e.g., `'v1.0-prototype'`)
+- `consent_given` (`BOOLEAN`, NOT NULL)
+- `assisted_by_user_id` (`UUID`, nullable, FK -> `users.id`)
+- `notice_language` (`TEXT`, NOT NULL DEFAULT `'en'`)
+- `device_id` (`TEXT`, NOT NULL)
+- `captured_at_client` (`TIMESTAMPTZ`, NOT NULL)
+- `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+### 3.4 `consultation_requests` (Mutable, Revisioned, Client-UUID)
+- `id` (`UUID`, PK — client-generated)
+- `patient_id` (`UUID`, NOT NULL, FK -> `patients.id`)
+- `consent_id` (`UUID`, NOT NULL, FK -> `consent_records.id`)
+- `created_by_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
+- `assigned_doctor_id` (`UUID`, nullable, FK -> `users.id`)
+- `status` (`TEXT`, NOT NULL DEFAULT `'awaiting_doctor_review'`, `CHECK (status IN ('awaiting_doctor_review','in_consultation','completed','referred','cancelled'))`)
+- `chief_complaint_summary` (`TEXT`, NOT NULL)
+- `client_network_hint` (`TEXT`, nullable — `'offline'|'slow'|'good'`)
+- `suggested_mode` (`TEXT`, nullable — `'video'|'audio'|'text'|'asynchronous'`)
+- `selected_mode` (`TEXT`, nullable — **doctor-chosen** `'video'|'audio'|'text'|'asynchronous'`)
+- `mode_selected_by_doctor_id` (`UUID`, nullable, FK -> `users.id`)
+- `mode_selected_at` (`TIMESTAMPTZ`, nullable)
+- `emergency_warning_shown` (`BOOLEAN`, NOT NULL DEFAULT `FALSE`)
+- `device_id` (`TEXT`, NOT NULL)
+- `revision` (`INTEGER`, NOT NULL DEFAULT `1`)
+- `has_unresolved_conflict` (`BOOLEAN`, NOT NULL DEFAULT `FALSE`)
+- `server_seq` (`BIGSERIAL`, NOT NULL)
+- `created_at_client` (`TIMESTAMPTZ`, NOT NULL)
+- `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+- `updated_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+### 3.5 `clinical_observations` (Strictly Append-Only)
+- `id` (`UUID`, PK — client-generated)
+- `patient_id` (`UUID`, NOT NULL, FK -> `patients.id`)
+- `consultation_request_id` (`UUID`, NOT NULL, FK -> `consultation_requests.id`)
+- `observation_type` (`TEXT`, NOT NULL — `'blood_pressure'|'temperature_c'|'spo2_pct'|'heart_rate_bpm'|'resp_rate'|'blood_glucose_mgdl'|'symptoms'`)
+- `value_json` (`JSONB`, NOT NULL — e.g., `{"systolic":120,"diastolic":80,"unit":"mmHg"}` or `{"tags":["fever","cough"],"duration_days":3,"notes":"..."}`)
+- `recorded_by_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
+- `device_id` (`TEXT`, NOT NULL)
+- `supersedes_observation_id` (`UUID`, nullable, FK -> `clinical_observations.id` — for explicit corrections without mutating history)
+- `disagreement_group_id` (`UUID`, nullable — links conflicting readings of same type across entries/devices)
+- `flagged_for_review` (`BOOLEAN`, NOT NULL DEFAULT `FALSE`)
+- `recorded_at_client` (`TIMESTAMPTZ`, NOT NULL)
+- `server_seq` (`BIGSERIAL`, NOT NULL)
+- `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+*Database rule:* No `UPDATE` on `value_json` and no `DELETE` in application code. Only `disagreement_group_id` and `flagged_for_review` metadata (or a separate review table) may be updated by the server sync/review service. Better yet, review acknowledgments can live in `sync_conflicts` so `clinical_observations` rows remain 100% immutable after insert, OR only `flagged_for_review` is indexed on insert and resolution lives in `sync_conflicts`! Let's store disagreement status in `sync_conflicts` so `clinical_observations` rows are **purely insert-only** (except linking `disagreement_group_id` on insert or querying `sync_conflicts`). That guarantees true append-only immutability!
+
+### 3.6 `ai_drafts` (Isolated from Doctor Notes)
+- `id` (`UUID`, PK)
+- `consultation_request_id` (`UUID`, UNIQUE, NOT NULL, FK -> `consultation_requests.id`)
+- `adapter_name` (`TEXT`, NOT NULL — e.g., `'deterministic-rule-v1'`)
+- `is_draft` (`BOOLEAN`, NOT NULL DEFAULT `TRUE`, `CHECK (is_draft = TRUE)`)
+- `disclaimer` (`TEXT`, NOT NULL DEFAULT `'DRAFT — AI assistant output for doctor review only. Not a diagnosis, triage, or prescription.'`)
+- `structured_summary` (`TEXT`, NOT NULL)
+- `missing_info_json` (`JSONB`, NOT NULL DEFAULT `'[]'`)
+- `warning_flags_json` (`JSONB`, NOT NULL DEFAULT `'[]'`)
+- `source_observation_ids` (`UUID[]`, NOT NULL)
+- `generated_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+### 3.7 `doctor_notes` (Doctor-Only Finalized Clinical Record)
+- `id` (`UUID`, PK)
+- `consultation_request_id` (`UUID`, UNIQUE, NOT NULL, FK -> `consultation_requests.id`)
+- `doctor_id` (`UUID`, NOT NULL, FK -> `users.id`)
+- `assessment_notes` (`TEXT`, NOT NULL)
+- `advice_and_prescription` (`TEXT`, NOT NULL)
+- `is_simulated_session` (`BOOLEAN`, NOT NULL DEFAULT `TRUE`)
+- `revision` (`INTEGER`, NOT NULL DEFAULT `1`)
+- `finalized_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+- `updated_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+### 3.8 `consultation_messages` (Simulated Async/Text Session Thread)
+- `id` (`UUID`, PK — client or server UUID)
+- `consultation_request_id` (`UUID`, NOT NULL, FK -> `consultation_requests.id`)
+- `sender_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
+- `sender_role` (`TEXT`, NOT NULL)
+- `message_text` (`TEXT`, NOT NULL)
+- `is_simulated_context` (`BOOLEAN`, NOT NULL DEFAULT `TRUE`)
+- `sent_at_client` (`TIMESTAMPTZ`, NOT NULL)
+- `server_seq` (`BIGSERIAL`, NOT NULL)
+- `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+### 3.9 `referrals` & `follow_ups` (Closed-Loop Care)
+- **`referrals`**:
+  - `id` (`UUID`, PK)
+  - `consultation_request_id` (`UUID`, NOT NULL, FK -> `consultation_requests.id`)
+  - `patient_id` (`UUID`, NOT NULL, FK -> `patients.id`)
+  - `created_by_doctor_id` (`UUID`, NOT NULL, FK -> `users.id`)
+  - `target_facility_type` (`TEXT`, NOT NULL — `'CHC'|'District_Hospital'|'PHC'|'Emergency'`)
+  - `target_facility_name` (`TEXT`, NOT NULL)
+  - `reason_category` (`TEXT`, NOT NULL — structured enum/category preventing one-word notes)
+  - `clinical_summary` (`TEXT`, NOT NULL, `CHECK (char_length(trim(clinical_summary)) >= 15)`)
+  - `status` (`TEXT`, NOT NULL DEFAULT `'pending'`, `CHECK (status IN ('pending','acknowledged','completed','missed'))`)
+  - `revision` (`INTEGER`, NOT NULL DEFAULT `1`)
+  - `server_seq` (`BIGSERIAL`, NOT NULL)
+  - `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+  - `updated_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+- **`follow_ups`**:
+  - `id` (`UUID`, PK)
+  - `consultation_request_id` (`UUID`, NOT NULL, FK -> `consultation_requests.id`)
+  - `patient_id` (`UUID`, NOT NULL, FK -> `patients.id`)
+  - `scheduled_date` (`DATE`, NOT NULL)
+  - `instructions` (`TEXT`, NOT NULL)
+  - `status` (`TEXT`, NOT NULL DEFAULT `'scheduled'`, `CHECK (status IN ('scheduled','completed','missed','rescheduled'))`)
+  - `revision` (`INTEGER`, NOT NULL DEFAULT `1`)
+  - `server_seq` (`BIGSERIAL`, NOT NULL)
+  - `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+  - `updated_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+### 3.10 `sync_idempotency_keys`, `sync_conflicts` & `audit_logs`
+- **`sync_idempotency_keys`**:
+  - `actor_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
+  - `idempotency_key` (`UUID`, NOT NULL)
+  - `entity_type` (`TEXT`, NOT NULL)
+  - `entity_id` (`UUID`, NOT NULL)
+  - `request_hash` (`TEXT`, NOT NULL — SHA-256 of canonical mutation payload)
+  - `response_status` (`INTEGER`, NOT NULL)
+  - `response_body_json` (`JSONB`, NOT NULL)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+  - Primary Key: `(actor_user_id, idempotency_key)`
+
+- **`sync_conflicts`**:
+  - `id` (`UUID`, PK)
+  - `conflict_type` (`TEXT`, NOT NULL, `CHECK (conflict_type IN ('observation_disagreement','revision_mismatch'))`)
+  - `entity_type` (`TEXT`, NOT NULL — e.g., `'clinical_observations'`, `'patients'`, `'consultation_requests'`)
+  - `entity_id` (`UUID`, NOT NULL)
+  - `consultation_request_id` (`UUID`, nullable, FK -> `consultation_requests.id`)
+  - `base_revision` (`INTEGER`, nullable)
+  - `server_revision` (`INTEGER`, nullable)
+  - `server_snapshot_json` (`JSONB`, NOT NULL — for `observation_disagreement`, holds prior observation IDs/values; for `revision_mismatch`, holds current server row)
+  - `incoming_payload_json` (`JSONB`, NOT NULL)
+  - `incoming_device_id` (`TEXT`, NOT NULL)
+  - `incoming_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
+  - `status` (`TEXT`, NOT NULL DEFAULT `'open'`, `CHECK (status IN ('open','reviewed','resolved'))`)
+  - `resolved_by_user_id` (`UUID`, nullable, FK -> `users.id`)
+  - `resolution_notes` (`TEXT`, nullable)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+  - `resolved_at` (`TIMESTAMPTZ`, nullable)
+
+- **`audit_logs`**:
+  - `id` (`BIGSERIAL`, PK)
+  - `actor_user_id` (`UUID`, nullable, FK -> `users.id`)
+  - `actor_role` (`TEXT`, nullable)
+  - `action` (`TEXT`, NOT NULL — e.g., `'LOGIN_SUCCESS'`, `'DOCTOR_VERIFIED'`, `'NOTE_FINALIZED'`, `'CONFLICT_DETECTED'`, `'CONFLICT_RESOLVED'`)
+  - `target_type` (`TEXT`, nullable)
+  - `target_id` (`UUID`, nullable)
+  - `metadata_json` (`JSONB`, NOT NULL DEFAULT `'{}'`)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+---
+
+## 4. Indexing Strategy
+
+- `patients(server_seq)`, `patients(registered_by_user_id)`
+- `consultation_requests(status, created_at_server)`, `consultation_requests(patient_id)`, `consultation_requests(server_seq)`
+- `clinical_observations(consultation_request_id, observation_type, recorded_at_client DESC)` — supports fast disagreement checks and vitals timeline rendering
+- `sync_conflicts(status, consultation_request_id)` — fast queue badges for doctors and admins
+- `follow_ups(patient_id, scheduled_date, status)` — supports missed-appointment and in-app reminder queries
+- `audit_logs(created_at DESC, actor_user_id)`
