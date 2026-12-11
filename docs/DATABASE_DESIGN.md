@@ -9,6 +9,7 @@ Per Phase 0 architectural requirements and `AGENTS.md`:
 4. **Append-Only Clinical Observations (`clinical_observations`):** Vitals and symptom observations are **immutable**. Corrections or second readings from another device append new rows rather than updating or deleting prior rows (`AGENTS.md`; `RESEARCH_NOTES.md` §1.8).
 5. **Strict AI Draft vs. Doctor Note Separation:** `ai_drafts` and `doctor_notes` are physically separate tables with distinct permissions (`AGENTS.md`).
 6. **Fictional Data Only:** Seed and test data represent fictional Nabha residents and fictional clinicians (`AGENTS.md`).
+7. **Prisma Layout (Phase 1+):** PostgreSQL (`ruralcare_dev`) schema and SQL migrations are managed in `server/prisma/schema.prisma` and `server/prisma/migrations/` via `server/prisma.config.ts`, accessed from `server/src/db/` through `PrismaClient` with `@prisma/adapter-pg`.
 
 ---
 
