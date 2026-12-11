@@ -29,6 +29,7 @@ dist-ssr
 .env
 .env.*
 !.env.example
+!.env.test.example
 server/uploads/
 server/src/generated/
 docs/research/*.pdf

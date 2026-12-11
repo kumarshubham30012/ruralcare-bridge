@@ -23,10 +23,17 @@ Offline-first telehealth web prototype designed for low-connectivity rural setti
    ```bash
    npm install
    ```
-4. Run database migrations:
+4. Run database migrations and seed fictional demo accounts:
    ```bash
    npm --workspace server run prisma:migrate
+   npm --workspace server run prisma:seed
    ```
+   > **Demo-only seed credentials (fictional accounts, never for production; seed refuses `NODE_ENV=production`):**
+   > - Admin: `demo.admin` / `demo-admin-pass-001`
+   > - Worker: `demo.worker.1` / `demo-worker-pass-001`
+   > - Approved Doctor: `demo.doctor.approved` / `demo-doctor-pass-001` *(demo verification, not an official credential check)*
+   > - Pending Doctor: `demo.doctor.pending` / `demo-doctor-pass-001`
+   > - Patient: `demo.patient.1` / `demo-patient-pass-001`
 5. Start both `client` and `server` in development mode:
    ```bash
    npm run dev

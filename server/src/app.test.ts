@@ -1,8 +1,8 @@
 import request from 'supertest'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from './app.js'
-import { loadEnv } from './config/env.js'
-import { createDatabaseClient } from './db/prisma.js'
+import { createDatabaseClient, type DatabaseClient } from './db/prisma.js'
+import { loadTestEnv } from './test/dbGuard.js'
 
 describe('GET /api/health', () => {
   it('returns 200 with { status: "ok", database: "ok" } when database ping succeeds', async () => {
@@ -33,17 +33,21 @@ describe('GET /api/health', () => {
     consoleSpy.mockRestore()
   })
 
-  describe('live ruralcare_dev database ping', () => {
-    const env = loadEnv()
-    const db = createDatabaseClient(env.DATABASE_URL)
+  describe('live ruralcare_test database ping', () => {
+    let db: DatabaseClient
+
+    beforeAll(() => {
+      const dbUrl = loadTestEnv()
+      db = createDatabaseClient(dbUrl)
+    })
 
     afterAll(async () => {
       await db.closeDatabase()
     })
 
-    it('pings PostgreSQL ruralcare_dev via Prisma and returns 200 ok', async () => {
+    it('pings PostgreSQL ruralcare_test via Prisma and returns 200 ok', async () => {
       const app = createApp({
-        clientOrigin: env.CLIENT_ORIGIN,
+        clientOrigin: 'http://localhost:5173',
         pingDatabase: db.pingDatabase,
       })
 

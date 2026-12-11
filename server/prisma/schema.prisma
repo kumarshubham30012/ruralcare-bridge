@@ -6,3 +6,448 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum UserRole {
+  patient
+  health_worker
+  doctor
+  admin
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+}
+
+enum DoctorVerificationStatus {
+  pending
+  verified
+  rejected
+}
+
+enum Sex {
+  female
+  male
+  other
+  prefer_not_to_say
+}
+
+enum ConsultationStatus {
+  awaiting_doctor_review
+  in_consultation
+  completed
+  referred
+  cancelled
+}
+
+enum ConsultationMode {
+  video
+  audio
+  text
+  asynchronous
+}
+
+enum NetworkHint {
+  offline
+  slow
+  good
+}
+
+enum ObservationType {
+  blood_pressure
+  temperature_c
+  spo2_pct
+  heart_rate_bpm
+  resp_rate
+  blood_glucose_mgdl
+  symptoms
+}
+
+enum ReferralFacilityType {
+  CHC
+  District_Hospital
+  PHC
+  Emergency
+}
+
+enum ReferralStatus {
+  pending
+  acknowledged
+  completed
+  missed
+}
+
+enum FollowUpStatus {
+  scheduled
+  completed
+  missed
+  rescheduled
+}
+
+enum SyncConflictType {
+  observation_disagreement
+  revision_mismatch
+}
+
+enum SyncConflictStatus {
+  open
+  resolved
+}
+
+model Facility {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  facilityType String   @map("facility_type")
+  locality     String
+  isDemo       Boolean  @default(true) @map("is_demo")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users User[]
+
+  @@map("facilities")
+}
+
+model User {
+  id                  String         @id @default(uuid()) @db.Uuid
+  username            String         @unique
+  passwordHash        String         @map("password_hash")
+  role                UserRole
+  approvalStatus      ApprovalStatus @default(pending) @map("approval_status")
+  displayName         String         @map("display_name")
+  facilityId          String?        @map("facility_id") @db.Uuid
+  preferredLanguage   String         @default("en") @map("preferred_language")
+  isActive            Boolean        @default(true) @map("is_active")
+  failedLoginAttempts Int            @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?      @map("locked_until") @db.Timestamptz(6)
+  revision            Int            @default(1)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  facility                  Facility?             @relation(fields: [facilityId], references: [id])
+  doctorProfile             DoctorProfile?        @relation("DoctorUser")
+  reviewedDoctors           DoctorProfile[]       @relation("DoctorReviewer")
+  createdPatients           Patient[]             @relation("PatientCreator")
+  linkedPatients            Patient[]             @relation("PatientLinkedUser")
+  createdConsents           ConsentRecord[]       @relation("ConsentCreator")
+  assistedConsents          ConsentRecord[]       @relation("ConsentAssistant")
+  createdConsultations      ConsultationRequest[] @relation("ConsultationCreator")
+  assignedConsultations     ConsultationRequest[] @relation("ConsultationDoctor")
+  modeSelectedConsultations ConsultationRequest[] @relation("ConsultationModeDoctor")
+  recordedObservations      ClinicalObservation[]
+  authoredDoctorNotes       DoctorNote[]
+  sentMessages              ConsultationMessage[]
+  createdReferrals          Referral[]
+  createdFollowUps          FollowUp[]
+  syncEvents                SyncEvent[]
+  incomingConflicts         SyncConflict[]        @relation("ConflictIncomingUser")
+  resolvedConflicts         SyncConflict[]        @relation("ConflictResolver")
+  auditLogs                 AuditLog[]
+
+  @@map("users")
+}
+
+// Demo verification, not an official credential check
+model DoctorProfile {
+  userId             String                   @id @map("user_id") @db.Uuid
+  fullName           String                   @map("full_name")
+  qualification      String
+  registrationNumber String                   @map("registration_number")
+  registrationCouncil String                  @map("registration_council")
+  verificationStatus DoctorVerificationStatus @default(pending) @map("verification_status")
+  isDemoCredential   Boolean                  @default(true) @map("is_demo_credential")
+  reviewedByAdminId  String?                  @map("reviewed_by_admin_id") @db.Uuid
+  reviewedAt         DateTime?                @map("reviewed_at") @db.Timestamptz(6)
+  reviewNotes        String?                  @map("review_notes")
+
+  user            User  @relation("DoctorUser", fields: [userId], references: [id])
+  reviewedByAdmin User? @relation("DoctorReviewer", fields: [reviewedByAdminId], references: [id])
+
+  @@map("doctor_profiles")
+}
+
+model Patient {
+  id                    String   @id @default(uuid()) @db.Uuid
+  linkedUserId          String?  @map("linked_user_id") @db.Uuid
+  patientCode           String   @unique @map("patient_code")
+  fullName              String   @map("full_name")
+  ageYears              Int      @map("age_years")
+  sex                   Sex
+  villageLocality       String   @map("village_locality")
+  phoneNumber           String?  @map("phone_number")
+  preferredLanguage     String   @default("en") @map("preferred_language")
+  createdBy             String   @map("created_by") @db.Uuid
+  deviceId              String   @map("device_id")
+  revision              Int      @default(1)
+  hasUnresolvedConflict Boolean  @default(false) @map("has_unresolved_conflict")
+  serverSeq             BigInt   @default(autoincrement()) @map("server_seq")
+  clientCreatedAt       DateTime @map("client_created_at") @db.Timestamptz(6)
+  serverReceivedAt      DateTime @default(now()) @map("server_received_at") @db.Timestamptz(6)
+  updatedAtServer       DateTime @updatedAt @map("updated_at_server") @db.Timestamptz(6)
+
+  linkedUser           User?                 @relation("PatientLinkedUser", fields: [linkedUserId], references: [id])
+  creator              User                  @relation("PatientCreator", fields: [createdBy], references: [id])
+  consentRecords       ConsentRecord[]
+  consultationRequests ConsultationRequest[]
+  observations         ClinicalObservation[]
+  referrals            Referral[]
+  followUps            FollowUp[]
+
+  @@index([serverSeq])
+  @@index([createdBy])
+  @@map("patients")
+}
+
+model ConsentRecord {
+  id               String   @id @default(uuid()) @db.Uuid
+  patientId        String   @map("patient_id") @db.Uuid
+  consentVersion   String   @map("consent_version")
+  consentGiven     Boolean  @map("consent_given")
+  assistedByUserId String?  @map("assisted_by_user_id") @db.Uuid
+  noticeLanguage   String   @default("en") @map("notice_language")
+  createdBy        String   @map("created_by") @db.Uuid
+  deviceId         String   @map("device_id")
+  revision         Int      @default(1)
+  clientCreatedAt  DateTime @map("client_created_at") @db.Timestamptz(6)
+  serverReceivedAt DateTime @default(now()) @map("server_received_at") @db.Timestamptz(6)
+
+  patient              Patient               @relation(fields: [patientId], references: [id])
+  creator              User                  @relation("ConsentCreator", fields: [createdBy], references: [id])
+  assistedByUser       User?                 @relation("ConsentAssistant", fields: [assistedByUserId], references: [id])
+  consultationRequests ConsultationRequest[]
+
+  @@map("consent_records")
+}
+
+model ConsultationRequest {
+  id                      String             @id @default(uuid()) @db.Uuid
+  patientId               String             @map("patient_id") @db.Uuid
+  consentId               String             @map("consent_id") @db.Uuid
+  createdBy               String             @map("created_by") @db.Uuid
+  assignedDoctorId        String?            @map("assigned_doctor_id") @db.Uuid
+  status                  ConsultationStatus @default(awaiting_doctor_review)
+  chiefComplaintSummary   String             @map("chief_complaint_summary")
+  clientNetworkHint       NetworkHint?       @map("client_network_hint")
+  suggestedMode           ConsultationMode?  @map("suggested_mode")
+  selectedMode            ConsultationMode?  @map("selected_mode")
+  modeSelectedByDoctorId  String?            @map("mode_selected_by_doctor_id") @db.Uuid
+  modeSelectedAt          DateTime?          @map("mode_selected_at") @db.Timestamptz(6)
+  emergencyWarningShown   Boolean            @default(false) @map("emergency_warning_shown")
+  deviceId                String             @map("device_id")
+  revision                Int                @default(1)
+  hasUnresolvedConflict   Boolean            @default(false) @map("has_unresolved_conflict")
+  serverSeq               BigInt             @default(autoincrement()) @map("server_seq")
+  clientCreatedAt         DateTime           @map("client_created_at") @db.Timestamptz(6)
+  serverReceivedAt        DateTime           @default(now()) @map("server_received_at") @db.Timestamptz(6)
+  updatedAtServer         DateTime           @updatedAt @map("updated_at_server") @db.Timestamptz(6)
+
+  patient             Patient               @relation(fields: [patientId], references: [id])
+  consent             ConsentRecord         @relation(fields: [consentId], references: [id])
+  creator             User                  @relation("ConsultationCreator", fields: [createdBy], references: [id])
+  assignedDoctor      User?                 @relation("ConsultationDoctor", fields: [assignedDoctorId], references: [id])
+  modeSelectedDoctor  User?                 @relation("ConsultationModeDoctor", fields: [modeSelectedByDoctorId], references: [id])
+  observations        ClinicalObservation[]
+  aiDraft             AiDraft?
+  doctorNote          DoctorNote?
+  messages            ConsultationMessage[]
+  referrals           Referral[]
+  followUps           FollowUp[]
+  syncConflicts       SyncConflict[]
+
+  @@index([status, serverReceivedAt])
+  @@index([patientId])
+  @@index([serverSeq])
+  @@map("consultation_requests")
+}
+
+// Insert-only table: Postgres trigger rejects UPDATE and DELETE; conflict state lives in sync_conflicts
+model ClinicalObservation {
+  id                      String          @id @default(uuid()) @db.Uuid
+  patientId               String          @map("patient_id") @db.Uuid
+  consultationRequestId   String          @map("consultation_request_id") @db.Uuid
+  observationType         ObservationType @map("observation_type")
+  valueJson               Json            @map("value_json")
+  createdBy               String          @map("created_by") @db.Uuid
+  deviceId                String          @map("device_id")
+  supersedesObservationId String?         @map("supersedes_observation_id") @db.Uuid
+  revision                Int             @default(1)
+  clientCreatedAt         DateTime        @map("client_created_at") @db.Timestamptz(6)
+  serverReceivedAt        DateTime        @default(now()) @map("server_received_at") @db.Timestamptz(6)
+  serverSeq               BigInt          @default(autoincrement()) @map("server_seq")
+
+  patient               Patient               @relation(fields: [patientId], references: [id])
+  consultationRequest   ConsultationRequest   @relation(fields: [consultationRequestId], references: [id])
+  creator               User                  @relation(fields: [createdBy], references: [id])
+  supersedesObservation ClinicalObservation?  @relation("ObservationSupersedes", fields: [supersedesObservationId], references: [id])
+  supersededBy          ClinicalObservation[] @relation("ObservationSupersedes")
+  conflictsAsA          SyncConflict[]        @relation("ConflictObsA")
+  conflictsAsB          SyncConflict[]        @relation("ConflictObsB")
+
+  @@index([consultationRequestId, observationType, clientCreatedAt(sort: Desc)])
+  @@map("clinical_observations")
+}
+
+model AiDraft {
+  id                    String   @id @default(uuid()) @db.Uuid
+  consultationRequestId String   @unique @map("consultation_request_id") @db.Uuid
+  adapterName           String   @map("adapter_name")
+  isDraft               Boolean  @default(true) @map("is_draft")
+  disclaimer            String   @default("DRAFT — AI assistant output for doctor review only. Not a diagnosis, triage, or prescription.")
+  structuredSummary     String   @map("structured_summary")
+  missingInfoJson       Json     @default("[]") @map("missing_info_json")
+  warningFlagsJson      Json     @default("[]") @map("warning_flags_json")
+  sourceObservationIds  String[] @map("source_observation_ids") @db.Uuid
+  generatedAt           DateTime @default(now()) @map("generated_at") @db.Timestamptz(6)
+
+  consultationRequest ConsultationRequest @relation(fields: [consultationRequestId], references: [id])
+
+  @@map("ai_drafts")
+}
+
+model DoctorNote {
+  id                    String   @id @default(uuid()) @db.Uuid
+  consultationRequestId String   @unique @map("consultation_request_id") @db.Uuid
+  doctorId              String   @map("doctor_id") @db.Uuid
+  assessmentNotes       String   @map("assessment_notes")
+  adviceAndPrescription String   @map("advice_and_prescription")
+  isSimulatedSession    Boolean  @default(true) @map("is_simulated_session")
+  revision              Int      @default(1)
+  finalizedAt           DateTime @default(now()) @map("finalized_at") @db.Timestamptz(6)
+  updatedAtServer       DateTime @updatedAt @map("updated_at_server") @db.Timestamptz(6)
+
+  consultationRequest ConsultationRequest @relation(fields: [consultationRequestId], references: [id])
+  doctor              User                @relation(fields: [doctorId], references: [id])
+
+  @@map("doctor_notes")
+}
+
+model ConsultationMessage {
+  id                    String   @id @default(uuid()) @db.Uuid
+  consultationRequestId String   @map("consultation_request_id") @db.Uuid
+  createdBy             String   @map("created_by") @db.Uuid
+  senderRole            UserRole @map("sender_role")
+  messageText           String   @map("message_text")
+  isSimulatedContext    Boolean  @default(true) @map("is_simulated_context")
+  deviceId              String   @map("device_id")
+  revision              Int      @default(1)
+  clientCreatedAt       DateTime @map("client_created_at") @db.Timestamptz(6)
+  serverReceivedAt      DateTime @default(now()) @map("server_received_at") @db.Timestamptz(6)
+  serverSeq             BigInt   @default(autoincrement()) @map("server_seq")
+
+  consultationRequest ConsultationRequest @relation(fields: [consultationRequestId], references: [id])
+  creator             User                @relation(fields: [createdBy], references: [id])
+
+  @@map("consultation_messages")
+}
+
+model Referral {
+  id                    String               @id @default(uuid()) @db.Uuid
+  consultationRequestId String               @map("consultation_request_id") @db.Uuid
+  patientId             String               @map("patient_id") @db.Uuid
+  createdBy             String               @map("created_by") @db.Uuid
+  targetFacilityType    ReferralFacilityType @map("target_facility_type")
+  targetFacilityName    String               @map("target_facility_name")
+  reasonCategory        String               @map("reason_category")
+  clinicalSummary       String               @map("clinical_summary")
+  status                ReferralStatus       @default(pending)
+  deviceId              String               @map("device_id")
+  revision              Int                  @default(1)
+  clientCreatedAt       DateTime             @map("client_created_at") @db.Timestamptz(6)
+  serverReceivedAt      DateTime             @default(now()) @map("server_received_at") @db.Timestamptz(6)
+  serverSeq             BigInt               @default(autoincrement()) @map("server_seq")
+  updatedAtServer       DateTime             @updatedAt @map("updated_at_server") @db.Timestamptz(6)
+
+  consultationRequest ConsultationRequest @relation(fields: [consultationRequestId], references: [id])
+  patient             Patient             @relation(fields: [patientId], references: [id])
+  creator             User                @relation(fields: [createdBy], references: [id])
+
+  @@map("referrals")
+}
+
+model FollowUp {
+  id                    String         @id @default(uuid()) @db.Uuid
+  consultationRequestId String         @map("consultation_request_id") @db.Uuid
+  patientId             String         @map("patient_id") @db.Uuid
+  createdBy             String         @map("created_by") @db.Uuid
+  scheduledDate         DateTime       @map("scheduled_date") @db.Date
+  instructions          String
+  status                FollowUpStatus @default(scheduled)
+  deviceId              String         @map("device_id")
+  revision              Int            @default(1)
+  clientCreatedAt       DateTime       @map("client_created_at") @db.Timestamptz(6)
+  serverReceivedAt      DateTime       @default(now()) @map("server_received_at") @db.Timestamptz(6)
+  serverSeq             BigInt         @default(autoincrement()) @map("server_seq")
+  updatedAtServer       DateTime       @updatedAt @map("updated_at_server") @db.Timestamptz(6)
+
+  consultationRequest ConsultationRequest @relation(fields: [consultationRequestId], references: [id])
+  patient             Patient             @relation(fields: [patientId], references: [id])
+  creator             User                @relation(fields: [createdBy], references: [id])
+
+  @@index([patientId, scheduledDate, status])
+  @@map("follow_ups")
+}
+
+model SyncEvent {
+  id               String   @id @default(uuid()) @db.Uuid
+  actorUserId      String   @map("actor_user_id") @db.Uuid
+  idempotencyKey   String   @unique @map("idempotency_key") @db.Uuid
+  entityType       String   @map("entity_type")
+  entityId         String   @map("entity_id") @db.Uuid
+  deviceId         String   @map("device_id")
+  requestHash      String   @map("request_hash")
+  responseStatus   Int      @map("response_status")
+  responseBodyJson Json     @map("response_body_json")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User @relation(fields: [actorUserId], references: [id])
+
+  @@map("sync_events")
+}
+
+model SyncConflict {
+  id                    String             @id @default(uuid()) @db.Uuid
+  conflictType          SyncConflictType   @map("conflict_type")
+  entityType            String             @map("entity_type")
+  entityId              String             @map("entity_id") @db.Uuid
+  consultationRequestId String?            @map("consultation_request_id") @db.Uuid
+  observationAId        String?            @map("observation_a_id") @db.Uuid
+  observationBId        String?            @map("observation_b_id") @db.Uuid
+  baseRevision          Int?               @map("base_revision")
+  serverRevision        Int?               @map("server_revision")
+  serverSnapshotJson    Json               @map("server_snapshot_json")
+  incomingPayloadJson   Json               @map("incoming_payload_json")
+  incomingDeviceId      String             @map("incoming_device_id")
+  incomingUserId        String             @map("incoming_user_id") @db.Uuid
+  status                SyncConflictStatus @default(open)
+  resolvedByUserId      String?            @map("resolved_by_user_id") @db.Uuid
+  resolutionReason      String?            @map("resolution_reason")
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt            DateTime?          @map("resolved_at") @db.Timestamptz(6)
+
+  consultationRequest ConsultationRequest? @relation(fields: [consultationRequestId], references: [id])
+  observationA        ClinicalObservation? @relation("ConflictObsA", fields: [observationAId], references: [id])
+  observationB        ClinicalObservation? @relation("ConflictObsB", fields: [observationBId], references: [id])
+  incomingUser        User                 @relation("ConflictIncomingUser", fields: [incomingUserId], references: [id])
+  resolvedByUser      User?                @relation("ConflictResolver", fields: [resolvedByUserId], references: [id])
+
+  @@index([status, consultationRequestId])
+  @@map("sync_conflicts")
+}
+
+// Non-medical audit log only — never store clinical observations, notes, passwords, or tokens
+model AuditLog {
+  id           BigInt   @id @default(autoincrement())
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  actorRole    String?  @map("actor_role")
+  action       String
+  targetType   String?  @map("target_type")
+  targetId     String?  @map("target_id") @db.Uuid
+  metadataJson Json     @default("{}") @map("metadata_json")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorUserId], references: [id])
+
+  @@index([createdAt(sort: Desc), actorUserId])
+  @@map("audit_logs")
+}
