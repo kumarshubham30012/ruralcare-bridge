@@ -1,0 +1,124 @@
+{
+  "app": {
+    "name": "RuralCare Bridge",
+    "tagline": "Offline-first telehealth prototype · Fictional data only · Not clinically validated",
+    "skipToContent": "Skip to main content"
+  },
+  "nav": {
+    "ariaLabel": "Primary navigation",
+    "mobileAriaLabel": "Mobile bottom navigation",
+    "landing": "Home",
+    "patient": "Patient",
+    "worker": "Worker",
+    "doctor": "Doctor",
+    "admin": "Admin",
+    "login": "Sign in",
+    "register": "Register"
+  },
+  "controls": {
+    "languageLabel": "Language",
+    "switchToHindi": "हिन्दी",
+    "switchToEnglish": "English",
+    "textSizeLabel": "Text size",
+    "textStandard": "Standard",
+    "textLarge": "Large",
+    "devRoleLabel": "Dev role shortcut"
+  },
+  "banners": {
+    "emergencyTitle": "Emergency guidance",
+    "emergencyBody": "In a medical emergency, do not wait for an online consultation. Seek in-person care at the nearest hospital or emergency service immediately.",
+    "offlineTitle": "Offline mode preview",
+    "offlineBody": "No server connection required in Phase 2. Changes remain in local UI preview only.",
+    "simulatedTitle": "SIMULATED MEDIA",
+    "simulatedBody": "Simulated video and audio preview only — not a live clinical call.",
+    "demoTitle": "Demo data",
+    "demoBody": "Fictional sample data only. No real patient, clinician, or facility records are shown."
+  },
+  "status": {
+    "pending": "Pending",
+    "synced": "Synced",
+    "needsReview": "Needs review"
+  },
+  "common": {
+    "emptyDefaultTitle": "Nothing to display yet",
+    "emptyDefaultBody": "Records will appear here once added.",
+    "errorDefaultTitle": "Something went wrong",
+    "errorRetry": "Try again",
+    "loading": "Loading..."
+  },
+  "landing": {
+    "heading": "Connecting rural care across low-connectivity clinics",
+    "subheading": "Phase 2 UI shell demonstrating offline-friendly workflows, structured doctor handoffs, and safety boundaries with fictional Nabha-area demo data.",
+    "getStarted": "Open Worker Demo",
+    "signIn": "Sign in (Demo UI)",
+    "register": "Register (Demo UI)",
+    "roleCardsHeading": "Explore role workspaces (Demo UI)",
+    "nonClaimsTitle": "Prototype boundaries",
+    "nonClaimsBody": "Fictional data only. Not clinically validated or legally audited. AI outputs are labelled Draft for doctor review only; video and audio views are simulated."
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "loginSubtitle": "UI shell only — no real authentication is connected in Phase 2.",
+    "registerTitle": "Create demo account",
+    "registerSubtitle": "UI shell only — accounts are not created or persisted in Phase 2.",
+    "usernameLabel": "Username or demo ID",
+    "usernamePlaceholder": "e.g. demo.worker.01",
+    "passwordLabel": "Passphrase",
+    "passwordPlaceholder": "Enter demo passphrase (not stored)",
+    "fullNameLabel": "Full name (fictional)",
+    "fullNamePlaceholder": "e.g. Asha Demo Worker",
+    "roleLabel": "Requested role",
+    "rolePatient": "Patient",
+    "roleWorker": "Health Worker (ASHA / CHO)",
+    "roleDoctor": "Doctor (Demo verification)",
+    "loginSubmit": "Continue (Demo UI)",
+    "registerSubmit": "Submit Request (Demo UI)",
+    "demoOnlyNotice": "Demo only, not connected. No credentials or passwords were stored.",
+    "toRegister": "Need a demo account? Register",
+    "toLogin": "Already have a demo ID? Sign in"
+  },
+  "patient": {
+    "title": "Patient Workspace",
+    "subtitle": "Consultation status, doctor-approved advice, referrals, and upcoming follow-ups.",
+    "consultationsHeading": "Recent consultations",
+    "followUpsHeading": "Follow-up reminders",
+    "doctorLabel": "Doctor",
+    "adviceLabel": "Doctor-approved advice",
+    "referralLabel": "Referral status",
+    "noFollowUps": "No follow-ups scheduled"
+  },
+  "worker": {
+    "title": "Health Worker Workspace",
+    "subtitle": "Offline intake queue, patient consent status, and two-device conflict indicators.",
+    "queueHeading": "Local intake & sync queue",
+    "conflictHeading": "Flagged observation disagreements",
+    "newIntake": "New Offline Intake (Phase 6)",
+    "vitalsLabel": "Recorded vitals",
+    "consentLabel": "Consent"
+  },
+  "doctor": {
+    "title": "Doctor Workspace",
+    "subtitle": "Consultation queue, doctor-controlled mode selector, AI Draft summary, and simulated session preview.",
+    "queueHeading": "Awaiting doctor review",
+    "aiDraftTitle": "DRAFT — AI Assistant Summary",
+    "aiDraftDisclaimer": "Draft only — assists doctor review. Not a diagnosis, prescription, or triage verdict.",
+    "modeHeading": "Consultation mode (Doctor chooses)",
+    "modeVideo": "Video (Simulated)",
+    "modeAudio": "Audio (Simulated)",
+    "modeText": "Text",
+    "modeAsync": "Asynchronous"
+  },
+  "admin": {
+    "title": "Admin Workspace",
+    "subtitle": "Fictional doctor verification queue and system activity overview.",
+    "verificationHeading": "Demo doctor verification queue",
+    "verificationNote": "Prototype workflow only — does not verify real medical registers.",
+    "auditHeading": "Recent activity log (Demo)",
+    "registrationLabel": "Demo Reg. No."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The requested workspace route does not exist.",
+    "backHome": "Back to home"
+  }
+}
