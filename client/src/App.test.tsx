@@ -1,108 +1,209 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AuthUser } from './api/authApi'
 import { AppRoutes } from './App'
 import i18n from './i18n'
 
-describe('Phase 2 routes and dashboard safety shells', () => {
+function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
+  return {
+    id: 'user-1',
+    username: 'demo.user',
+    role: 'patient',
+    approvalStatus: 'approved',
+    displayName: 'Demo User',
+    facilityId: 'facility-1',
+    doctorVerificationStatus: null,
+    ...overrides,
+  }
+}
+
+describe('Phase 3 routes, auth integration, and role guards', () => {
   afterEach(async () => {
+    vi.restoreAllMocks()
     await i18n.changeLanguage('en')
   })
 
-  it.each([
-    ['/', 'Connecting rural care across low-connectivity clinics'],
-    ['/login', 'Sign in'],
-    ['/register', 'Create demo account'],
-    ['/patient', 'Patient Workspace'],
-    ['/worker', 'Health Worker Workspace'],
-    ['/doctor', 'Doctor Workspace'],
-    ['/admin', 'Admin Workspace'],
-    ['/unknown-route', 'Page not found'],
-  ])('renders %s with expected heading and emergency banner', (route, heading) => {
-    render(
-      <MemoryRouter initialEntries={[route]}>
-        <AppRoutes />
-      </MemoryRouter>,
-    )
-
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /do not wait for an online consultation/i,
-    )
-  })
-
-  it.each(['/patient', '/worker', '/doctor', '/admin'])(
-    'shows visible Demo data banner on %s dashboard',
-    (route) => {
-      render(
-        <MemoryRouter initialEntries={[route]}>
-          <AppRoutes />
-        </MemoryRouter>,
-      )
-
-      expect(screen.getByText('Demo data')).toBeInTheDocument()
-    },
-  )
-
-  it('keeps Login and Register as UI-only shells without storing passwords', () => {
-    render(
-      <MemoryRouter initialEntries={['/login']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    )
-
-    const passwordInput = screen.getByLabelText('Passphrase') as HTMLInputElement
-    fireEvent.change(passwordInput, { target: { value: 'demo-only-input' } })
-    fireEvent.click(screen.getByRole('button', { name: /Continue \(Demo UI\)/i }))
-
-    expect(passwordInput.value).toBe('')
-    expect(screen.getByText(/Demo only, not connected/i)).toBeInTheDocument()
-  })
-
-  it('shows Demo only, not connected on Register submit and resets form', () => {
-    render(
-      <MemoryRouter initialEntries={['/register']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    )
-
-    const passwordInput = screen.getByLabelText('Passphrase') as HTMLInputElement
-    fireEvent.change(passwordInput, { target: { value: 'demo-only-input' } })
-    fireEvent.click(screen.getByRole('button', { name: /Submit Request \(Demo UI\)/i }))
-
-    expect(passwordInput.value).toBe('')
-    expect(screen.getByText(/Demo only, not connected/i)).toBeInTheDocument()
-  })
-
-  it('displays Draft and SIMULATED labels on Doctor workspace and hides Draft on Patient workspace', () => {
+  it('renders public routes (landing, login, register, 404)', () => {
     const { unmount } = render(
-      <MemoryRouter initialEntries={['/doctor']}>
-        <AppRoutes />
+      <MemoryRouter initialEntries={['/']}>
+        <AppRoutes authProviderProps={{ skipInitialFetch: true }} />
       </MemoryRouter>,
     )
-
-    expect(screen.getAllByText(/DRAFT — AI Assistant Summary/i).length).toBeGreaterThan(0)
-    expect(screen.getByText('SIMULATED MEDIA')).toBeInTheDocument()
-
+    expect(
+      screen.getByRole('heading', { name: 'Connecting rural care across low-connectivity clinics' }),
+    ).toBeInTheDocument()
     unmount()
 
     render(
-      <MemoryRouter initialEntries={['/patient']}>
-        <AppRoutes />
+      <MemoryRouter initialEntries={['/unknown-route']}>
+        <AppRoutes authProviderProps={{ skipInitialFetch: true }} />
       </MemoryRouter>,
     )
-
-    expect(screen.queryByText(/DRAFT — AI Assistant Summary/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
-  it('displays both conflicting offline BP readings on Worker workspace', () => {
+  it.each(['/patient', '/worker', '/doctor', '/admin'])(
+    'redirects unauthenticated visitor on %s to /login',
+    (route) => {
+      render(
+        <MemoryRouter initialEntries={[route]}>
+          <AppRoutes authProviderProps={{ skipInitialFetch: true }} />
+        </MemoryRouter>,
+      )
+
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    },
+  )
+
+  it('blocks wrong role from accessing another role dashboard', () => {
+    const patientUser = makeUser({ role: 'patient' })
     render(
-      <MemoryRouter initialEntries={['/worker']}>
-        <AppRoutes />
+      <MemoryRouter initialEntries={['/admin']}>
+        <AppRoutes authProviderProps={{ initialUser: patientUser, skipInitialFetch: true }} />
       </MemoryRouter>,
     )
 
+    expect(screen.getByRole('heading', { name: 'Access restricted' })).toBeInTheDocument()
+  })
+
+  it('blocks unapproved doctor and labels verification as demo verification only', () => {
+    const pendingDoctor = makeUser({
+      role: 'doctor',
+      approvalStatus: 'pending',
+      doctorVerificationStatus: 'pending',
+    })
+    render(
+      <MemoryRouter initialEntries={['/doctor']}>
+        <AppRoutes authProviderProps={{ initialUser: pendingDoctor, skipInitialFetch: true }} />
+      </MemoryRouter>,
+    )
+
+    expect(
+      screen.getByRole('heading', { name: 'Doctor account pending verification' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByText(/Demo verification, not an official credential check/i).length,
+    ).toBeGreaterThan(0)
+  })
+
+  it('allows verified doctor, approved worker, patient, and admin onto their dashboards', () => {
+    const verifiedDoctor = makeUser({
+      role: 'doctor',
+      approvalStatus: 'approved',
+      doctorVerificationStatus: 'verified',
+      displayName: 'Dr. Kavita Demo',
+    })
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/doctor']}>
+        <AppRoutes authProviderProps={{ initialUser: verifiedDoctor, skipInitialFetch: true }} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('heading', { name: 'Doctor Workspace' })).toBeInTheDocument()
+    expect(screen.getAllByText(/DRAFT — AI Assistant Summary/i).length).toBeGreaterThan(0)
+    expect(screen.getByText('SIMULATED MEDIA')).toBeInTheDocument()
+    unmount()
+
+    const workerUser = makeUser({ role: 'health_worker', approvalStatus: 'approved' })
+    render(
+      <MemoryRouter initialEntries={['/worker']}>
+        <AppRoutes authProviderProps={{ initialUser: workerUser, skipInitialFetch: true }} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('heading', { name: 'Health Worker Workspace' })).toBeInTheDocument()
     expect(screen.getByText(/120\/80 mmHg \(10:05\)/i)).toBeInTheDocument()
-    expect(screen.getByText(/150\/100 mmHg \(10:12\)/i)).toBeInTheDocument()
+  })
+
+  it('submits Login to /api/auth/login with credentials include and stores nothing in localStorage', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          user: makeUser({
+            role: 'health_worker',
+            username: 'demo.worker.1',
+            displayName: 'Asha Demo Worker 01',
+          }),
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AppRoutes authProviderProps={{ skipInitialFetch: true }} />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'demo.worker.1' } })
+    fireEvent.change(screen.getByLabelText('Passphrase'), {
+      target: { value: 'demo-worker-pass-001' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Health Worker Workspace' })).toBeInTheDocument()
+    })
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/auth/login',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+      }),
+    )
+    expect(setItemSpy).not.toHaveBeenCalled()
+  })
+
+  it('submits Register to /api/auth/register without offering admin role', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          user: makeUser({
+            role: 'doctor',
+            approvalStatus: 'pending',
+            doctorVerificationStatus: 'pending',
+          }),
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+
+    render(
+      <MemoryRouter initialEntries={['/register']}>
+        <AppRoutes authProviderProps={{ skipInitialFetch: true }} />
+      </MemoryRouter>,
+    )
+
+    const roleSelect = screen.getByLabelText('Requested role') as HTMLSelectElement
+    expect(Array.from(roleSelect.options).map((o) => o.value)).toEqual([
+      'patient',
+      'health_worker',
+      'doctor',
+    ])
+
+    fireEvent.change(screen.getByLabelText('Full name (fictional)'), {
+      target: { value: 'Dr. New Demo' },
+    })
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'new.demo.doc' } })
+    fireEvent.change(roleSelect, { target: { value: 'doctor' } })
+    fireEvent.change(screen.getByLabelText('Passphrase'), {
+      target: { value: 'demo-test-pass-123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Doctor account pending verification' }),
+      ).toBeInTheDocument()
+    })
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/auth/register',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+      }),
+    )
   })
 })

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
+import { AuthProvider } from '../auth/AuthContext'
 import i18n from '../i18n'
 import { AppShell } from './AppShell'
 
@@ -13,9 +14,11 @@ describe('AppShell layout and accessibility controls', () => {
   it('renders persistent emergency guidance banner and navigation landmarks', () => {
     render(
       <MemoryRouter initialEntries={['/worker']}>
-        <AppShell>
-          <p>Workspace body</p>
-        </AppShell>
+        <AuthProvider skipInitialFetch>
+          <AppShell>
+            <p>Workspace body</p>
+          </AppShell>
+        </AuthProvider>
       </MemoryRouter>,
     )
 
@@ -28,9 +31,11 @@ describe('AppShell layout and accessibility controls', () => {
   it('toggles language between English and Hindi', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
-        <AppShell>
-          <p>Content</p>
-        </AppShell>
+        <AuthProvider skipInitialFetch>
+          <AppShell>
+            <p>Content</p>
+          </AppShell>
+        </AuthProvider>
       </MemoryRouter>,
     )
 
@@ -43,9 +48,11 @@ describe('AppShell layout and accessibility controls', () => {
   it('toggles root text-scale-large class for readability', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
-        <AppShell>
-          <p>Content</p>
-        </AppShell>
+        <AuthProvider skipInitialFetch>
+          <AppShell>
+            <p>Content</p>
+          </AppShell>
+        </AuthProvider>
       </MemoryRouter>,
     )
 
@@ -57,15 +64,17 @@ describe('AppShell layout and accessibility controls', () => {
     expect(document.documentElement.classList.contains('text-scale-large')).toBe(true)
   })
 
-  it('renders dev-only role switcher when import.meta.env.DEV is true', () => {
+  it('does not render the Phase 2 DevRoleSwitcher after Phase 3 removal', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
-        <AppShell>
-          <p>Content</p>
-        </AppShell>
+        <AuthProvider skipInitialFetch>
+          <AppShell>
+            <p>Content</p>
+          </AppShell>
+        </AuthProvider>
       </MemoryRouter>,
     )
 
-    expect(screen.getByLabelText('Dev role shortcut')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Dev role shortcut')).not.toBeInTheDocument()
   })
 })

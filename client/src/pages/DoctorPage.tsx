@@ -17,7 +17,7 @@ export function DoctorPage() {
   return (
     <div className="space-y-5">
       <Banner variant="demo" title={t('banners.demoTitle')}>
-        {t('banners.demoBody')}
+        {t('banners.demoBody')} · {t('auth.demoVerificationHeading')}.
       </Banner>
 
       <Banner variant="simulated" title={t('banners.simulatedTitle')}>

@@ -3,6 +3,7 @@ import {
   Home,
   Languages,
   LogIn,
+  LogOut,
   ShieldCheck,
   Stethoscope,
   Type,
@@ -11,9 +12,9 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink } from 'react-router-dom'
-import { DevRoleSwitcher } from './DevRoleSwitcher'
-import { Banner } from './ui'
+import { NavLink, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/authContextState'
+import { Banner, Button } from './ui'
 
 export interface AppShellProps {
   children: ReactNode
@@ -21,6 +22,8 @@ export interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const { t, i18n } = useTranslation()
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
   const [largeText, setLargeText] = useState(false)
 
   useEffect(() => {
@@ -37,17 +40,47 @@ export function AppShell({ children }: AppShellProps) {
     void i18n.changeLanguage(nextLanguage)
   }
 
-  const navItems = [
-    { to: '/', label: t('nav.landing'), icon: Home, end: true },
-    { to: '/patient', label: t('nav.patient'), icon: User, end: false },
-    { to: '/worker', label: t('nav.worker'), icon: Activity, end: false },
-    { to: '/doctor', label: t('nav.doctor'), icon: Stethoscope, end: false },
-    { to: '/admin', label: t('nav.admin'), icon: ShieldCheck, end: false },
-    { to: '/login', label: t('nav.login'), icon: LogIn, end: false },
-    { to: '/register', label: t('nav.register'), icon: UserPlus, end: false },
+  const handleSignOut = async () => {
+    await logout()
+    void navigate('/login')
+  }
+
+  const allNavItems = [
+    { to: '/', label: t('nav.landing'), icon: Home, end: true, show: true },
+    {
+      to: '/patient',
+      label: t('nav.patient'),
+      icon: User,
+      end: false,
+      show: !user || user.role === 'patient',
+    },
+    {
+      to: '/worker',
+      label: t('nav.worker'),
+      icon: Activity,
+      end: false,
+      show: !user || user.role === 'health_worker',
+    },
+    {
+      to: '/doctor',
+      label: t('nav.doctor'),
+      icon: Stethoscope,
+      end: false,
+      show: !user || user.role === 'doctor',
+    },
+    {
+      to: '/admin',
+      label: t('nav.admin'),
+      icon: ShieldCheck,
+      end: false,
+      show: !user || user.role === 'admin',
+    },
+    { to: '/login', label: t('nav.login'), icon: LogIn, end: false, show: !user },
+    { to: '/register', label: t('nav.register'), icon: UserPlus, end: false, show: !user },
   ]
 
-  const mobileItems = navItems.slice(0, 5)
+  const visibleNavItems = allNavItems.filter((item) => item.show)
+  const mobileItems = visibleNavItems.slice(0, 5)
 
   return (
     <div className="min-h-screen bg-[var(--color-surface-canvas)] text-[var(--color-ink-primary)]">
@@ -94,7 +127,17 @@ export function AppShell({ children }: AppShellProps) {
               </span>
             </button>
 
-            <DevRoleSwitcher />
+            {user ? (
+              <div className="flex items-center gap-2">
+                <span className="rounded-lg bg-[var(--color-brand-50)] px-3 py-2 text-xs font-bold text-[var(--color-brand-800)]">
+                  {user.displayName} ({user.role})
+                </span>
+                <Button variant="secondary" onClick={() => void handleSignOut()}>
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('controls.signOut')}</span>
+                </Button>
+              </div>
+            ) : null}
           </div>
         </div>
       </header>
@@ -105,7 +148,7 @@ export function AppShell({ children }: AppShellProps) {
             aria-label={t('nav.ariaLabel')}
             className="sticky top-24 flex flex-col gap-1.5 rounded-xl border border-[var(--color-border-strong)] bg-white p-3"
           >
-            {navItems.map(({ to, label, icon: Icon, end }) => (
+            {visibleNavItems.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -136,7 +179,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <nav
         aria-label={t('nav.mobileAriaLabel')}
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-[var(--color-border-strong)] bg-white md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-flow-col auto-cols-fr border-t border-[var(--color-border-strong)] bg-white md:hidden"
       >
         {mobileItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink

@@ -49,17 +49,11 @@ export function LandingPage() {
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
-            to="/worker"
+            to="/login"
             className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-[var(--color-brand-700)] px-5 py-2.5 text-base font-semibold text-white hover:bg-[var(--color-brand-800)]"
           >
             <span>{t('landing.getStarted')}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-          <Link
-            to="/login"
-            className="inline-flex min-h-12 items-center rounded-lg border border-[var(--color-border-strong)] bg-white px-5 py-2.5 text-base font-semibold text-[var(--color-ink-primary)] hover:bg-[var(--color-surface-muted)]"
-          >
-            {t('landing.signIn')}
           </Link>
           <Link
             to="/register"

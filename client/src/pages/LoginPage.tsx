@@ -1,17 +1,40 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
-import { Banner, Button, Card, FormField } from '../components/ui'
+import { Link, useNavigate } from 'react-router-dom'
+import { getHomePathForRole, useAuth } from '../auth/authContextState'
+import { Banner, Button, Card, ErrorState, FormField } from '../components/ui'
 
 export function LoginPage() {
   const { t } = useTranslation()
-  const [submittedNotice, setSubmittedNotice] = useState(false)
+  const { login } = useAuth()
+  const navigate = useNavigate()
+  const [submitting, setSubmitting] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    // Phase 2 UI shell only: clear inputs immediately and never store passwords
-    event.currentTarget.reset()
-    setSubmittedNotice(true)
+    setErrorMessage(null)
+
+    const form = event.currentTarget
+    const formData = new FormData(form)
+    const username = String(formData.get('username') ?? '').trim()
+    const password = String(formData.get('password') ?? '')
+
+    if (!username || !password) {
+      setErrorMessage('Username and passphrase are required.')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const user = await login({ username, password })
+      form.reset()
+      void navigate(getHomePathForRole(user.role), { replace: true })
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Sign in failed')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -21,11 +44,12 @@ export function LoginPage() {
       </Banner>
 
       <Card title={t('auth.loginTitle')} subtitle={t('auth.loginSubtitle')}>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
           <FormField
             id="login-username"
             name="username"
             type="text"
+            required
             autoComplete="username"
             label={t('auth.usernameLabel')}
             placeholder={t('auth.usernamePlaceholder')}
@@ -35,24 +59,18 @@ export function LoginPage() {
             id="login-password"
             name="password"
             type="password"
-            autoComplete="off"
+            required
+            autoComplete="current-password"
             label={t('auth.passwordLabel')}
             placeholder={t('auth.passwordPlaceholder')}
           />
 
-          <Button type="submit" className="w-full">
+          {errorMessage ? <ErrorState message={errorMessage} /> : null}
+
+          <Button type="submit" loading={submitting} className="w-full">
             {t('auth.loginSubmit')}
           </Button>
         </form>
-
-        {submittedNotice ? (
-          <div
-            role="status"
-            className="mt-4 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm font-semibold text-amber-950"
-          >
-            {t('auth.demoOnlyNotice')}
-          </div>
-        ) : null}
 
         <div className="mt-5 border-t border-[var(--color-border-strong)] pt-4">
           <Link
