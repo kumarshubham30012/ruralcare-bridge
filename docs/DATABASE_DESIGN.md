@@ -123,13 +123,11 @@ erDiagram
 - `recorded_by_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
 - `device_id` (`TEXT`, NOT NULL)
 - `supersedes_observation_id` (`UUID`, nullable, FK -> `clinical_observations.id` — for explicit corrections without mutating history)
-- `disagreement_group_id` (`UUID`, nullable — links conflicting readings of same type across entries/devices)
-- `flagged_for_review` (`BOOLEAN`, NOT NULL DEFAULT `FALSE`)
 - `recorded_at_client` (`TIMESTAMPTZ`, NOT NULL)
 - `server_seq` (`BIGSERIAL`, NOT NULL)
 - `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
 
-*Database rule:* No `UPDATE` on `value_json` and no `DELETE` in application code. Only `disagreement_group_id` and `flagged_for_review` metadata (or a separate review table) may be updated by the server sync/review service. Better yet, review acknowledgments can live in `sync_conflicts` so `clinical_observations` rows remain 100% immutable after insert, OR only `flagged_for_review` is indexed on insert and resolution lives in `sync_conflicts`! Let's store disagreement status in `sync_conflicts` so `clinical_observations` rows are **purely insert-only** (except linking `disagreement_group_id` on insert or querying `sync_conflicts`). That guarantees true append-only immutability!
+*Database rule:* `clinical_observations` rows are insert-only. There is no `UPDATE` and no `DELETE` in application code. A correction is a new row whose `supersedes_observation_id` points at the row it replaces. Two different readings of the same type in the same encounter are two rows. Conflict and review state is never stored on an observation row. It lives in `sync_conflicts`, which holds references to both observation ids, their authors, devices and timestamps, a status (`open` or `resolved`), and the reviewer's reason. Resolving a conflict updates `sync_conflicts` only, writes an audit log entry, and leaves every observation intact. No clinical thresholds are applied.
 
 ### 3.6 `ai_drafts` (Isolated from Doctor Notes)
 - `id` (`UUID`, PK)
