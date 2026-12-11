@@ -4,7 +4,7 @@
 
 Per Phase 0 architectural requirements and `AGENTS.md`:
 1. **Client-Generated UUIDs (`UUID` primary keys):** Every record created offline (`patients`, `consent_records`, `consultation_requests`, `clinical_observations`, `consultation_messages`) uses a client-generated UUIDv4 as its primary key (`DEFAULT gen_random_uuid()` only as server fallback). Offline devices never depend on server auto-increment sequences to link child records.
-2. **Idempotency Keys (`sync_idempotency_keys`):** Every mutation sent from an offline outbox carries a unique `idempotency_key` (`UUID`) scoped to `actor_user_id`. Replayed requests return the original outcome without creating duplicate records.
+2. **Idempotency Keys (`sync_events`):** Every mutation sent from an offline outbox carries a unique `idempotency_key` (`UUID`, `UNIQUE`). Replayed requests return the original outcome without creating duplicate records.
 3. **Revision Numbers on Mutable Entities:** Mutable tables (`patients`, `consultation_requests`, `doctor_notes`, `referrals`, `follow_ups`, `users`) store `revision INTEGER NOT NULL DEFAULT 1` and `has_unresolved_conflict BOOLEAN NOT NULL DEFAULT FALSE`. Updates require `expected_revision`; mismatches are preserved in `sync_conflicts` rather than overwriting.
 4. **Append-Only Clinical Observations (`clinical_observations`):** Vitals and symptom observations are **immutable**. Corrections or second readings from another device append new rows rather than updating or deleting prior rows (`AGENTS.md`; `RESEARCH_NOTES.md` §1.8).
 5. **Strict AI Draft vs. Doctor Note Separation:** `ai_drafts` and `doctor_notes` are physically separate tables with distinct permissions (`AGENTS.md`).
@@ -17,6 +17,7 @@ Per Phase 0 architectural requirements and `AGENTS.md`:
 
 ```mermaid
 erDiagram
+  facilities ||--o{ users : "assigns"
   users ||--o| doctor_profiles : "has (if doctor)"
   users ||--o{ patients : "registers"
   patients ||--o{ consent_records : "grants"
@@ -27,7 +28,7 @@ erDiagram
   consultation_requests ||--o| doctor_notes : "finalized by"
   consultation_requests ||--o{ referrals : "triggers"
   consultation_requests ||--o{ follow_ups : "schedules"
-  users ||--o{ sync_idempotency_keys : "submits"
+  users ||--o{ sync_events : "submits"
   users ||--o{ audit_logs : "performs"
 ```
 
@@ -35,14 +36,24 @@ erDiagram
 
 ## 3. Core Tables & Columns
 
-### 3.1 `users` & `doctor_profiles`
+### 3.1 `facilities`, `users` & `doctor_profiles`
+- **`facilities`**:
+  - `id` (`UUID`, PK)
+  - `name` (`TEXT`, NOT NULL — e.g., fictional Demo Sub-Centre Alpha)
+  - `facility_type` (`TEXT`, NOT NULL)
+  - `locality` (`TEXT`, NOT NULL)
+  - `is_demo` (`BOOLEAN`, NOT NULL DEFAULT `TRUE`)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+  - `updated_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
 - **`users`**:
   - `id` (`UUID`, PK)
   - `username` (`TEXT`, UNIQUE, NOT NULL)
   - `password_hash` (`TEXT`, NOT NULL)
   - `role` (`TEXT`, NOT NULL, `CHECK (role IN ('patient','health_worker','doctor','admin'))`)
+  - `approval_status` (`TEXT`, NOT NULL DEFAULT `'pending'`)
   - `display_name` (`TEXT`, NOT NULL)
-  - `facility_name` (`TEXT`, nullable — e.g., fictional Nabha PHC/Sub-Centre)
+  - `facility_id` (`UUID`, nullable, FK -> `facilities.id`)
   - `preferred_language` (`TEXT`, NOT NULL DEFAULT `'en'`)
   - `is_active` (`BOOLEAN`, NOT NULL DEFAULT `TRUE`)
   - `failed_login_attempts` (`INTEGER`, NOT NULL DEFAULT `0`)
@@ -192,17 +203,18 @@ erDiagram
   - `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
   - `updated_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
 
-### 3.10 `sync_idempotency_keys`, `sync_conflicts` & `audit_logs`
-- **`sync_idempotency_keys`**:
+### 3.10 `sync_events`, `sync_conflicts` & `audit_logs`
+- **`sync_events`** *(single idempotency table)*:
+  - `id` (`UUID`, PK)
   - `actor_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
-  - `idempotency_key` (`UUID`, NOT NULL)
+  - `idempotency_key` (`UUID`, UNIQUE, NOT NULL)
   - `entity_type` (`TEXT`, NOT NULL)
   - `entity_id` (`UUID`, NOT NULL)
+  - `device_id` (`TEXT`, NOT NULL)
   - `request_hash` (`TEXT`, NOT NULL — SHA-256 of canonical mutation payload)
   - `response_status` (`INTEGER`, NOT NULL)
   - `response_body_json` (`JSONB`, NOT NULL)
   - `created_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
-  - Primary Key: `(actor_user_id, idempotency_key)`
 
 - **`sync_conflicts`**:
   - `id` (`UUID`, PK)
