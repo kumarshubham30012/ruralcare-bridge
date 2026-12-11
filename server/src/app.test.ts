@@ -1,0 +1,56 @@
+import request from 'supertest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import { createApp } from './app.js'
+import { loadEnv } from './config/env.js'
+import { createDatabaseClient } from './db/prisma.js'
+
+describe('GET /api/health', () => {
+  it('returns 200 with { status: "ok", database: "ok" } when database ping succeeds', async () => {
+    const app = createApp({
+      clientOrigin: 'http://localhost:5173',
+      pingDatabase: async () => undefined,
+    })
+
+    const response = await request(app).get('/api/health')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ status: 'ok', database: 'ok' })
+  })
+
+  it('returns 503 without crashing when database ping fails', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const app = createApp({
+      clientOrigin: 'http://localhost:5173',
+      pingDatabase: async () => {
+        throw new Error('Connection refused')
+      },
+    })
+
+    const response = await request(app).get('/api/health')
+
+    expect(response.status).toBe(503)
+    expect(response.body).toEqual({ status: 'error', database: 'error' })
+    consoleSpy.mockRestore()
+  })
+
+  describe('live ruralcare_dev database ping', () => {
+    const env = loadEnv()
+    const db = createDatabaseClient(env.DATABASE_URL)
+
+    afterAll(async () => {
+      await db.closeDatabase()
+    })
+
+    it('pings PostgreSQL ruralcare_dev via Prisma and returns 200 ok', async () => {
+      const app = createApp({
+        clientOrigin: env.CLIENT_ORIGIN,
+        pingDatabase: db.pingDatabase,
+      })
+
+      const response = await request(app).get('/api/health')
+
+      expect(response.status).toBe(200)
+      expect(response.body).toEqual({ status: 'ok', database: 'ok' })
+    })
+  })
+})

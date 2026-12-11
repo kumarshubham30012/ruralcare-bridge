@@ -1,0 +1,1 @@
+-- Phase 1: Empty initial migration (schema models added in Phase 2)
