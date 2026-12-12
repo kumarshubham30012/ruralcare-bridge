@@ -147,10 +147,52 @@ export function createAuthMiddleware(prisma: PrismaClient, jwtSecret: string) {
     next()
   }
 
+  function requirePatientOrApprovedWorker(req: Request, res: Response, next: NextFunction): void {
+    if (!req.authUser) {
+      res.status(401).json({
+        error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+      })
+      return
+    }
+
+    if (req.authUser.role === 'patient') {
+      next()
+      return
+    }
+
+    if (req.authUser.role === 'health_worker') {
+      if (req.authUser.approvalStatus !== 'approved') {
+        res.status(403).json({
+          error: {
+            code: 'WORKER_NOT_APPROVED',
+            message: 'Health worker account is pending approval',
+          },
+        })
+        return
+      }
+      if (!req.authUser.facilityId) {
+        res.status(403).json({
+          error: {
+            code: 'FACILITY_REQUIRED',
+            message: 'Health worker must be assigned to a facility',
+          },
+        })
+        return
+      }
+      next()
+      return
+    }
+
+    res.status(403).json({
+      error: { code: 'FORBIDDEN', message: 'Insufficient role permissions' },
+    })
+  }
+
   return {
     requireAuth,
     requireRole,
     requireApprovedWorker,
     requireApprovedDoctor,
+    requirePatientOrApprovedWorker,
   }
 }
