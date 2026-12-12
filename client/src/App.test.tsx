@@ -87,21 +87,37 @@ describe('Phase 3 routes, auth integration, and role guards', () => {
     ).toBeGreaterThan(0)
   })
 
-  it('allows verified doctor, approved worker, patient, and admin onto their dashboards', () => {
+  it('allows verified doctor, approved worker, patient, and admin onto their dashboards', async () => {
     const verifiedDoctor = makeUser({
       role: 'doctor',
       approvalStatus: 'approved',
       doctorVerificationStatus: 'verified',
       displayName: 'Dr. Kavita Demo',
     })
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ availabilityStatus: 'available', availabilityUpdatedAt: null }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ queue: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
     const { unmount } = render(
       <MemoryRouter initialEntries={['/doctor']}>
         <AppRoutes authProviderProps={{ initialUser: verifiedDoctor, skipInitialFetch: true }} />
       </MemoryRouter>,
     )
     expect(screen.getByRole('heading', { name: 'Doctor Workspace' })).toBeInTheDocument()
-    expect(screen.getAllByText(/DRAFT — AI Assistant Summary/i).length).toBeGreaterThan(0)
     expect(screen.getByText('SIMULATED MEDIA')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByText('No consultation requests')).toBeInTheDocument()
+    })
     unmount()
 
     const workerUser = makeUser({ role: 'health_worker', approvalStatus: 'approved' })

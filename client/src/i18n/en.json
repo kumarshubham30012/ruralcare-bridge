@@ -124,10 +124,9 @@
   },
   "doctor": {
     "title": "Doctor Workspace",
-    "subtitle": "Consultation queue, doctor-controlled mode selector, AI Draft summary, and simulated session preview.",
-    "queueHeading": "Awaiting doctor review",
-    "aiDraftTitle": "DRAFT — AI Assistant Summary",
-    "aiDraftDisclaimer": "Draft only — assists doctor review. Not a diagnosis, prescription, or triage verdict.",
+    "subtitle": "Consultation queue, patient history, doctor-chosen mode, simulated session, clinical notes, and DEMO prescription.",
+    "queueHeading": "Consultation Queue",
+    "availabilityHeading": "Doctor Availability",
     "modeHeading": "Consultation mode (Doctor chooses)",
     "modeVideo": "Video (Simulated)",
     "modeAudio": "Audio (Simulated)",
