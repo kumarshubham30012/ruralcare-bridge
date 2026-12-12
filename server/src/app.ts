@@ -4,6 +4,7 @@ import express, { type Express, type Request, type Response } from 'express'
 import helmet from 'helmet'
 import type { PrismaClient } from './generated/prisma/client.js'
 import { createAuthMiddleware } from './middleware/auth.js'
+import { createAdminRouter } from './routes/admin.js'
 import { createAuthRouter } from './routes/auth.js'
 import { createConsentsRouter } from './routes/consents.js'
 import { createConsultationsRouter } from './routes/consultations.js'
@@ -88,6 +89,7 @@ export function createApp({
     app.use('/api/observations', createObservationsRouter({ prisma, authMiddleware }))
     app.use('/api/consultations', createConsultationsRouter({ prisma, authMiddleware }))
     app.use('/api/doctor', createDoctorRouter({ prisma, authMiddleware }))
+    app.use('/api/admin', createAdminRouter({ prisma, authMiddleware }))
     app.use('/api/referrals', createReferralsRouter({ prisma, authMiddleware }))
     app.use('/api/follow-ups', createFollowUpsRouter({ prisma, authMiddleware }))
     app.use('/api/notifications', createNotificationsRouter({ prisma, authMiddleware }))
