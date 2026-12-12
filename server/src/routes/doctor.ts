@@ -15,6 +15,7 @@ import {
 } from '../schemas/phase5.js'
 import { recordAuditLog } from '../services/audit.js'
 import { getAuthUserOrThrow, isValidUuid, serializeObservation } from './phase4Access.js'
+import { getTodayUtcDateString, serializeFollowUp, serializeReferral } from './phase6Access.js'
 
 const DEMO_PRESCRIPTION_LABEL =
   'DEMO — Fictional prototype prescription only. Not valid for dispensing.'
@@ -273,6 +274,18 @@ export function createDoctorRouter({ prisma, authMiddleware }: DoctorRouterDeps)
         },
         doctorNote: true,
         demoPrescription: true,
+        referrals: {
+          include: {
+            statusHistory: {
+              include: { changedByUser: { select: { id: true, displayName: true, role: true } } },
+              orderBy: { changedAtServer: 'asc' },
+            },
+          },
+          orderBy: { serverReceivedAt: 'desc' },
+        },
+        followUps: {
+          orderBy: { scheduledDate: 'asc' },
+        },
         messages: {
           include: {
             creator: { select: { id: true, displayName: true, role: true } },
@@ -383,6 +396,8 @@ export function createDoctorRouter({ prisma, authMiddleware }: DoctorRouterDeps)
       })),
       doctorNote: detail.doctorNote,
       demoPrescription: detail.demoPrescription,
+      referrals: detail.referrals.map((r) => serializeReferral(r, authUser.role)),
+      followUps: detail.followUps.map((f) => serializeFollowUp(f, getTodayUtcDateString())),
       messages: detail.messages.map((m) => ({
         id: m.id,
         consultationRequestId: m.consultationRequestId,

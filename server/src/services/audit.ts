@@ -41,6 +41,10 @@ const FORBIDDEN_AUDIT_KEYS = new Set([
   'rejectionreason',
   'rejection_reason',
   'prescription',
+  'instructions',
+  'feedbacknotes',
+  'feedback_notes',
+  'note',
 ])
 
 function assertSafeAuditMetadata(value: unknown): void {

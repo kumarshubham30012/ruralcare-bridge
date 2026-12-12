@@ -8,9 +8,13 @@ import { createAuthRouter } from './routes/auth.js'
 import { createConsentsRouter } from './routes/consents.js'
 import { createConsultationsRouter } from './routes/consultations.js'
 import { createDoctorRouter } from './routes/doctor.js'
+import { createFollowUpsRouter } from './routes/followUps.js'
+import { createNotificationsRouter } from './routes/notifications.js'
 import { createObservationsRouter } from './routes/observations.js'
 import { createPatientsRouter } from './routes/patients.js'
+import { createReferralsRouter } from './routes/referrals.js'
 import { createRolesRouter } from './routes/roles.js'
+import { createWorkerOperationsRouter } from './routes/workerOperations.js'
 
 export interface AppDependencies {
   clientOrigin: string
@@ -84,6 +88,10 @@ export function createApp({
     app.use('/api/observations', createObservationsRouter({ prisma, authMiddleware }))
     app.use('/api/consultations', createConsultationsRouter({ prisma, authMiddleware }))
     app.use('/api/doctor', createDoctorRouter({ prisma, authMiddleware }))
+    app.use('/api/referrals', createReferralsRouter({ prisma, authMiddleware }))
+    app.use('/api/follow-ups', createFollowUpsRouter({ prisma, authMiddleware }))
+    app.use('/api/notifications', createNotificationsRouter({ prisma, authMiddleware }))
+    app.use('/api/worker', createWorkerOperationsRouter({ prisma, authMiddleware }))
   }
 
   return app
