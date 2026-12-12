@@ -21,8 +21,17 @@ import {
   type SimulatedSessionStatus,
 } from '../api/doctorApi'
 import { newClientUuid } from '../api/phase4Api'
+import {
+  completeFollowUp,
+  createReferral,
+  scheduleFollowUp,
+  transitionReferral,
+  type ReferralFacilityType,
+  type ReferralStatus,
+} from '../api/phase6Api'
 import { ObservationList } from '../components/ObservationList'
 import { DoctorNotesAndPrescription } from '../components/doctor/DoctorNotesAndPrescription'
+import { DoctorReferralAndFollowUpPanel } from '../components/doctor/DoctorReferralAndFollowUpPanel'
 import { SimulatedSessionPanel } from '../components/doctor/SimulatedSessionPanel'
 import { Banner, Button, Card, EmptyState, ErrorState, Spinner, StatusBadge } from '../components/ui'
 
@@ -285,6 +294,92 @@ export function DoctorPage() {
       setFeedback('DEMO prescription saved.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save DEMO prescription')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleCreateReferral = async (payload: {
+    targetFacilityType: ReferralFacilityType
+    targetFacilityName: string
+    reasonCategory: string
+    clinicalSummary: string
+  }) => {
+    if (!caseDetail) return
+    setActionBusy(true)
+    setError(null)
+    setFeedback(null)
+    try {
+      await createReferral({
+        consultationRequestId: caseDetail.consultation.id,
+        ...payload,
+      })
+      await Promise.all([refreshQueue(), loadCase(caseDetail.consultation.id)])
+      setFeedback('Referral created in "created" state.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create referral')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleTransitionReferral = async (
+    referralId: string,
+    payload: {
+      toStatus: ReferralStatus
+      note?: string
+      appointmentDate?: string
+      feedbackNotes?: string
+    },
+  ) => {
+    if (!caseDetail) return
+    setActionBusy(true)
+    setError(null)
+    setFeedback(null)
+    try {
+      await transitionReferral(referralId, payload)
+      await Promise.all([refreshQueue(), loadCase(caseDetail.consultation.id)])
+      setFeedback(`Referral transitioned to ${payload.toStatus}.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update referral')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleScheduleFollowUp = async (payload: {
+    scheduledDate: string
+    instructions: string
+  }) => {
+    if (!caseDetail) return
+    setActionBusy(true)
+    setError(null)
+    setFeedback(null)
+    try {
+      await scheduleFollowUp({
+        consultationRequestId: caseDetail.consultation.id,
+        ...payload,
+      })
+      await loadCase(caseDetail.consultation.id)
+      setFeedback('Follow-up scheduled.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to schedule follow-up')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleCompleteFollowUp = async (followUpId: string) => {
+    if (!caseDetail) return
+    setActionBusy(true)
+    setError(null)
+    setFeedback(null)
+    try {
+      await completeFollowUp(followUpId)
+      await loadCase(caseDetail.consultation.id)
+      setFeedback('Follow-up marked completed.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete follow-up')
     } finally {
       setActionBusy(false)
     }
@@ -632,6 +727,15 @@ export function DoctorPage() {
                 busy={actionBusy}
                 onSaveNote={handleSaveNote}
                 onSavePrescription={handleSavePrescription}
+              />
+
+              <DoctorReferralAndFollowUpPanel
+                detail={caseDetail}
+                busy={actionBusy}
+                onCreateReferral={handleCreateReferral}
+                onTransitionReferral={handleTransitionReferral}
+                onScheduleFollowUp={handleScheduleFollowUp}
+                onCompleteFollowUp={handleCompleteFollowUp}
               />
             </>
           )}

@@ -13,7 +13,16 @@ import {
   type PatientRecord,
   type PatientSex,
 } from '../api/phase4Api'
+import {
+  listFollowUps,
+  listReferrals,
+  transitionReferral,
+  type FollowUpRecord,
+  type ReferralRecord,
+  type ReferralStatus,
+} from '../api/phase6Api'
 import { ObservationList } from '../components/ObservationList'
+import { ReferralStatusCard } from '../components/ReferralStatusCard'
 import {
   Banner,
   Button,
@@ -24,7 +33,6 @@ import {
   Spinner,
   StatusBadge,
 } from '../components/ui'
-import { MOCK_PATIENT_CONSULTATIONS, MOCK_PATIENT_FOLLOW_UPS } from '../mocks/patientMock'
 
 function explainConsultationStatus(consult: ConsultationRecord): string {
   if (consult.emergencyWarningShown) {
@@ -51,6 +59,8 @@ export function PatientPage() {
   const [patient, setPatient] = useState<PatientRecord | null>(null)
   const [latestConsent, setLatestConsent] = useState<ConsentRecordDto | null>(null)
   const [consultations, setConsultations] = useState<ConsultationRecord[]>([])
+  const [referrals, setReferrals] = useState<ReferralRecord[]>([])
+  const [followUps, setFollowUps] = useState<FollowUpRecord[]>([])
   const [submitting, setSubmitting] = useState(false)
 
   const loadPatientWorkspace = useCallback(async () => {
@@ -62,17 +72,23 @@ export function PatientPage() {
         setPatient(null)
         setLatestConsent(null)
         setConsultations([])
+        setReferrals([])
+        setFollowUps([])
         return
       }
 
       const own = myPatients[0]
-      const [detail, consultList] = await Promise.all([
+      const [detail, consultList, referralList, followUpList] = await Promise.all([
         getPatientDetail(own.id),
         listConsultations(own.id),
+        listReferrals({ patientId: own.id }).catch(() => []),
+        listFollowUps({ patientId: own.id }).catch(() => []),
       ])
       setPatient(detail.patient)
       setLatestConsent(detail.latestConsent)
       setConsultations(consultList)
+      setReferrals(referralList)
+      setFollowUps(followUpList)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load patient records')
     } finally {
@@ -89,17 +105,23 @@ export function PatientPage() {
           setPatient(null)
           setLatestConsent(null)
           setConsultations([])
+          setReferrals([])
+          setFollowUps([])
           return
         }
         const own = myPatients[0]
-        const [detail, consultList] = await Promise.all([
+        const [detail, consultList, referralList, followUpList] = await Promise.all([
           getPatientDetail(own.id),
           listConsultations(own.id),
+          listReferrals({ patientId: own.id }).catch(() => []),
+          listFollowUps({ patientId: own.id }).catch(() => []),
         ])
         if (cancelled) return
         setPatient(detail.patient)
         setLatestConsent(detail.latestConsent)
         setConsultations(consultList)
+        setReferrals(referralList)
+        setFollowUps(followUpList)
       })
       .catch((err) => {
         if (!cancelled) {
@@ -304,36 +326,84 @@ export function PatientPage() {
         </>
       )}
 
-      <Card title={t('patient.followUpsHeading')}>
+      <Card title="Referrals & Follow-Up Status (Plain Language)">
         <Banner variant="demo" title={t('banners.demoTitle')} className="mb-4">
-          {t('banners.demoBody')} Doctor notes and follow-ups connect in Phase 9.
+          {t('banners.demoBody')}
         </Banner>
-        <ul className="space-y-3">
-          {MOCK_PATIENT_CONSULTATIONS.slice(0, 1).map((item) => (
-            <li
-              key={item.id}
-              className="rounded-lg border border-[var(--color-border-strong)] bg-white p-3 text-sm"
-            >
-              <p>
-                <strong>{t('patient.doctorLabel')}:</strong> {item.doctorName}
-              </p>
-              <p className="mt-1">
-                <strong>{t('patient.adviceLabel')}:</strong> {item.doctorApprovedAdvice}
-              </p>
-            </li>
-          ))}
-          {MOCK_PATIENT_FOLLOW_UPS.map((fu) => (
-            <li
-              key={fu.id}
-              className="rounded-lg border border-[var(--color-border-strong)] bg-white p-3 text-sm"
-            >
-              <p className="font-bold text-[var(--color-brand-800)]">
-                {fu.dueDate} · {fu.clinicLabel}
-              </p>
-              <p className="mt-1 text-[var(--color-ink-secondary)]">{fu.note}</p>
-            </li>
-          ))}
-        </ul>
+
+        <div className="space-y-4">
+          <div>
+            <h3 className="mb-2 text-sm font-bold text-[var(--color-ink-primary)]">
+              Referrals ({referrals.length})
+            </h3>
+            {referrals.length === 0 ? (
+              <p className="text-sm text-[var(--color-ink-secondary)]">No referrals recorded.</p>
+            ) : (
+              <div className="space-y-3">
+                {referrals.map((ref) => (
+                  <ReferralStatusCard
+                    key={ref.id}
+                    referral={ref}
+                    busy={submitting}
+                    onTransition={async (referralId, payload: { toStatus: ReferralStatus }) => {
+                      setSubmitting(true)
+                      setError(null)
+                      try {
+                        await transitionReferral(referralId, payload)
+                        await loadPatientWorkspace()
+                      } catch (err) {
+                        setError(
+                          err instanceof Error ? err.message : 'Unable to update referral status',
+                        )
+                      } finally {
+                        setSubmitting(false)
+                      }
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h3 className="mb-2 text-sm font-bold text-[var(--color-ink-primary)]">
+              Follow-Ups ({followUps.length})
+            </h3>
+            {followUps.length === 0 ? (
+              <p className="text-sm text-[var(--color-ink-secondary)]">{t('patient.noFollowUps')}</p>
+            ) : (
+              <ul className="space-y-2.5">
+                {followUps.map((fu) => (
+                  <li
+                    key={fu.id}
+                    className="rounded-lg border border-[var(--color-border-strong)] bg-white p-3 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-bold text-[var(--color-brand-800)]">{fu.scheduledDate}</p>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase ${
+                          fu.computedStatus === 'missed'
+                            ? 'bg-red-100 text-red-900'
+                            : fu.computedStatus === 'completed'
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : 'bg-amber-100 text-amber-950'
+                        }`}
+                      >
+                        {fu.computedStatus}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-[var(--color-ink-primary)]">
+                      {fu.plainLanguageStatus}
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--color-ink-secondary)]">
+                      Instructions: {fu.instructions}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </Card>
     </div>
   )

@@ -4,6 +4,7 @@ import type { AuthUser, LoginPayload, RegisterPayload, UserRole } from '../api/a
 export interface AuthContextValue {
   user: AuthUser | null
   loading: boolean
+  skipInitialFetch?: boolean
   login: (payload: LoginPayload) => Promise<AuthUser>
   register: (payload: RegisterPayload) => Promise<AuthUser>
   logout: () => Promise<void>

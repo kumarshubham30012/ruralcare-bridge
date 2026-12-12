@@ -84,12 +84,13 @@ export function AuthProvider({
     () => ({
       user,
       loading,
+      skipInitialFetch,
       login,
       register,
       logout,
       refreshUser,
     }),
-    [user, loading, login, register, logout, refreshUser],
+    [user, loading, skipInitialFetch, login, register, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

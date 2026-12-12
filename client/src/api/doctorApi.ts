@@ -1,4 +1,5 @@
 import type { ObservationRecord, SimulatedAttachmentMeta } from './phase4Api'
+import type { FollowUpRecord, ReferralRecord } from './phase6Api'
 
 export type ConsultationStatus =
   | 'awaiting_doctor_review'
@@ -169,6 +170,8 @@ export interface DoctorCaseDetail {
   patientHistory: DoctorHistoryEntry[]
   doctorNote: DoctorNoteRecord | null
   demoPrescription: DemoPrescriptionRecord | null
+  referrals: ReferralRecord[]
+  followUps: FollowUpRecord[]
   messages: DoctorMessageRecord[]
 }
 

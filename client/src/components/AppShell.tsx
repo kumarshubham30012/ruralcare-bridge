@@ -14,6 +14,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/authContextState'
+import { NotificationBell } from './NotificationBell'
 import { Banner, Button } from './ui'
 
 export interface AppShellProps {
@@ -129,6 +130,7 @@ export function AppShell({ children }: AppShellProps) {
 
             {user ? (
               <div className="flex items-center gap-2">
+                <NotificationBell />
                 <span className="rounded-lg bg-[var(--color-brand-50)] px-3 py-2 text-xs font-bold text-[var(--color-brand-800)]">
                   {user.displayName} ({user.role})
                 </span>

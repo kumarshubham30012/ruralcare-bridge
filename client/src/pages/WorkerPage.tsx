@@ -18,7 +18,19 @@ import {
   type PatientSex,
   type SimulatedAttachmentMeta,
 } from '../api/phase4Api'
+import {
+  completeFollowUp,
+  getWorkerOperations,
+  listFollowUps,
+  listReferrals,
+  transitionReferral,
+  type FollowUpRecord,
+  type ReferralRecord,
+  type ReferralStatus,
+  type WorkerOperationsResponse,
+} from '../api/phase6Api'
 import { ObservationList } from '../components/ObservationList'
+import { ReferralStatusCard } from '../components/ReferralStatusCard'
 import {
   Banner,
   Button,
@@ -48,6 +60,9 @@ export function WorkerPage() {
   const [selectedPatient, setSelectedPatient] = useState<PatientRecord | null>(null)
   const [latestConsent, setLatestConsent] = useState<ConsentRecordDto | null>(null)
   const [consultations, setConsultations] = useState<ConsultationRecord[]>([])
+  const [operations, setOperations] = useState<WorkerOperationsResponse | null>(null)
+  const [referrals, setReferrals] = useState<ReferralRecord[]>([])
+  const [followUps, setFollowUps] = useState<FollowUpRecord[]>([])
   const [showRegisterForm, setShowRegisterForm] = useState(false)
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([])
   const [emergencyFlag, setEmergencyFlag] = useState(false)
@@ -68,6 +83,14 @@ export function WorkerPage() {
       ])
       setPatients(foundPatients)
       setConsultations(allConsults)
+      const [opsData, referralList, followUpList] = await Promise.all([
+        getWorkerOperations().catch(() => null),
+        listReferrals().catch(() => []),
+        listFollowUps().catch(() => []),
+      ])
+      setOperations(opsData)
+      setReferrals(referralList)
+      setFollowUps(followUpList)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load facility records')
     } finally {
@@ -78,10 +101,19 @@ export function WorkerPage() {
   useEffect(() => {
     let cancelled = false
     Promise.all([searchPatients(''), listConsultations()])
-      .then(([foundPatients, allConsults]) => {
+      .then(async ([foundPatients, allConsults]) => {
         if (cancelled) return
         setPatients(foundPatients)
         setConsultations(allConsults)
+        const [opsData, referralList, followUpList] = await Promise.all([
+          getWorkerOperations().catch(() => null),
+          listReferrals().catch(() => []),
+          listFollowUps().catch(() => []),
+        ])
+        if (cancelled) return
+        setOperations(opsData)
+        setReferrals(referralList)
+        setFollowUps(followUpList)
       })
       .catch((err) => {
         if (!cancelled) {
@@ -107,6 +139,44 @@ export function WorkerPage() {
       setLatestConsent(detail.latestConsent)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load patient details')
+    }
+  }
+
+  const handleTransitionReferral = async (
+    referralId: string,
+    payload: {
+      toStatus: ReferralStatus
+      note?: string
+      appointmentDate?: string
+      feedbackNotes?: string
+    },
+  ) => {
+    setSubmitting(true)
+    setError(null)
+    setStatusMessage(null)
+    try {
+      await transitionReferral(referralId, payload)
+      setStatusMessage(`Referral updated to ${payload.toStatus.replace(/_/g, ' ')}.`)
+      await loadPatientsAndQueue(searchQuery)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update referral')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleCompleteFollowUp = async (followUpId: string) => {
+    setSubmitting(true)
+    setError(null)
+    setStatusMessage(null)
+    try {
+      await completeFollowUp(followUpId)
+      setStatusMessage('Follow-up marked completed.')
+      await loadPatientsAndQueue(searchQuery)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete follow-up')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -711,6 +781,155 @@ export function WorkerPage() {
             ))}
           </ul>
         )}
+      </Card>
+
+      <Card
+        title="Worker Operations Overview"
+        subtitle="Pending consultations, missed follow-ups (computed), and referrals awaiting feedback."
+      >
+        {!operations ? (
+          <p className="text-sm text-[var(--color-ink-secondary)]">
+            Operations summary will appear when facility records are loaded.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <p className="text-xs font-semibold text-[var(--color-ink-secondary)]">
+                  Pending Consultations
+                </p>
+                <p className="mt-1 text-2xl font-extrabold text-[var(--color-ink-primary)]">
+                  {operations.counts.pendingConsultations}
+                </p>
+              </div>
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3">
+                <p className="text-xs font-semibold text-red-900">Missed Follow-Ups</p>
+                <p className="mt-1 text-2xl font-extrabold text-red-900">
+                  {operations.counts.missedFollowUps}
+                </p>
+              </div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <p className="text-xs font-semibold text-amber-950">
+                  Referrals Awaiting Feedback
+                </p>
+                <p className="mt-1 text-2xl font-extrabold text-amber-950">
+                  {operations.counts.referralsAwaitingFeedback}
+                </p>
+              </div>
+            </div>
+
+            {operations.missedFollowUps.length > 0 ? (
+              <div>
+                <h3 className="mb-2 text-sm font-bold text-red-900">Missed Follow-Ups</h3>
+                <ul className="space-y-2">
+                  {operations.missedFollowUps.map((fu) => (
+                    <li
+                      key={fu.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-white p-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-bold">
+                          {fu.patient?.fullName} ({fu.patient?.patientCode}) · {fu.scheduledDate}
+                        </p>
+                        <p className="text-xs text-[var(--color-ink-secondary)]">
+                          {fu.plainLanguageStatus}
+                        </p>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        disabled={submitting}
+                        onClick={() => void handleCompleteFollowUp(fu.id)}
+                      >
+                        Mark Completed
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {operations.referralsAwaitingFeedback.length > 0 ? (
+              <div>
+                <h3 className="mb-2 text-sm font-bold text-amber-950">
+                  Referrals Awaiting Feedback
+                </h3>
+                <div className="space-y-2">
+                  {operations.referralsAwaitingFeedback.map((ref) => (
+                    <ReferralStatusCard
+                      key={ref.id}
+                      referral={ref}
+                      busy={submitting}
+                      onTransition={handleTransitionReferral}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </Card>
+
+      <Card title="Facility Referrals & Follow-Ups (Plain Language)">
+        <div className="space-y-4">
+          <div>
+            <h3 className="mb-2 text-sm font-bold text-[var(--color-ink-primary)]">
+              Referrals ({referrals.length})
+            </h3>
+            {referrals.length === 0 ? (
+              <p className="text-sm text-[var(--color-ink-secondary)]">No referrals yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {referrals.map((ref) => (
+                  <ReferralStatusCard
+                    key={ref.id}
+                    referral={ref}
+                    busy={submitting}
+                    onTransition={handleTransitionReferral}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h3 className="mb-2 text-sm font-bold text-[var(--color-ink-primary)]">
+              Follow-Up Tasks ({followUps.length})
+            </h3>
+            {followUps.length === 0 ? (
+              <p className="text-sm text-[var(--color-ink-secondary)]">
+                No follow-ups scheduled yet.
+              </p>
+            ) : (
+              <ul className="space-y-2.5">
+                {followUps.map((fu) => (
+                  <li
+                    key={fu.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border-strong)] bg-white p-3 text-sm"
+                  >
+                    <div>
+                      <p className="font-bold">
+                        {fu.patient?.fullName} ({fu.patient?.patientCode}) · {fu.scheduledDate} ·{' '}
+                        <span className="uppercase">{fu.computedStatus}</span>
+                      </p>
+                      <p className="text-xs text-[var(--color-ink-secondary)]">
+                        {fu.plainLanguageStatus} — {fu.instructions}
+                      </p>
+                    </div>
+                    {fu.computedStatus !== 'completed' ? (
+                      <Button
+                        variant="secondary"
+                        disabled={submitting}
+                        onClick={() => void handleCompleteFollowUp(fu.id)}
+                      >
+                        Mark Completed
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </Card>
     </div>
   )
