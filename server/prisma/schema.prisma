@@ -26,6 +26,19 @@ enum DoctorVerificationStatus {
   rejected
 }
 
+enum DoctorAvailabilityStatus {
+  available
+  busy
+  offline
+}
+
+enum SimulatedSessionStatus {
+  not_started
+  simulated_connected
+  simulated_on_hold
+  simulated_ended
+}
+
 enum Sex {
   female
   male
@@ -136,8 +149,10 @@ model User {
   createdConsultations      ConsultationRequest[] @relation("ConsultationCreator")
   assignedConsultations     ConsultationRequest[] @relation("ConsultationDoctor")
   modeSelectedConsultations ConsultationRequest[] @relation("ConsultationModeDoctor")
+  rejectedConsultations     ConsultationRequest[] @relation("ConsultationRejectedDoctor")
   recordedObservations      ClinicalObservation[]
   authoredDoctorNotes       DoctorNote[]
+  demoPrescriptions         DemoPrescription[]
   sentMessages              ConsultationMessage[]
   createdReferrals          Referral[]
   createdFollowUps          FollowUp[]
@@ -151,16 +166,18 @@ model User {
 
 // Demo verification, not an official credential check
 model DoctorProfile {
-  userId             String                   @id @map("user_id") @db.Uuid
-  fullName           String                   @map("full_name")
-  qualification      String
-  registrationNumber String                   @map("registration_number")
-  registrationCouncil String                  @map("registration_council")
-  verificationStatus DoctorVerificationStatus @default(pending) @map("verification_status")
-  isDemoCredential   Boolean                  @default(true) @map("is_demo_credential")
-  reviewedByAdminId  String?                  @map("reviewed_by_admin_id") @db.Uuid
-  reviewedAt         DateTime?                @map("reviewed_at") @db.Timestamptz(6)
-  reviewNotes        String?                  @map("review_notes")
+  userId                String                   @id @map("user_id") @db.Uuid
+  fullName              String                   @map("full_name")
+  qualification         String
+  registrationNumber    String                   @map("registration_number")
+  registrationCouncil   String                   @map("registration_council")
+  verificationStatus    DoctorVerificationStatus @default(pending) @map("verification_status")
+  availabilityStatus    DoctorAvailabilityStatus @default(available) @map("availability_status")
+  availabilityUpdatedAt DateTime?                @map("availability_updated_at") @db.Timestamptz(6)
+  isDemoCredential      Boolean                  @default(true) @map("is_demo_credential")
+  reviewedByAdminId     String?                  @map("reviewed_by_admin_id") @db.Uuid
+  reviewedAt            DateTime?                @map("reviewed_at") @db.Timestamptz(6)
+  reviewNotes           String?                  @map("review_notes")
 
   user            User  @relation("DoctorUser", fields: [userId], references: [id])
   reviewedByAdmin User? @relation("DoctorReviewer", fields: [reviewedByAdminId], references: [id])
@@ -194,6 +211,7 @@ model Patient {
   consentRecords       ConsentRecord[]
   consultationRequests ConsultationRequest[]
   observations         ClinicalObservation[]
+  demoPrescriptions    DemoPrescription[]
   referrals            Referral[]
   followUps            FollowUp[]
 
@@ -235,9 +253,13 @@ model ConsultationRequest {
   clientNetworkHint       NetworkHint?       @map("client_network_hint")
   suggestedMode           ConsultationMode?  @map("suggested_mode")
   selectedMode            ConsultationMode?  @map("selected_mode")
-  modeSelectedByDoctorId  String?            @map("mode_selected_by_doctor_id") @db.Uuid
-  modeSelectedAt          DateTime?          @map("mode_selected_at") @db.Timestamptz(6)
-  emergencyWarningShown    Boolean            @default(false) @map("emergency_warning_shown")
+  modeSelectedByDoctorId  String?                @map("mode_selected_by_doctor_id") @db.Uuid
+  modeSelectedAt          DateTime?              @map("mode_selected_at") @db.Timestamptz(6)
+  simulatedSessionStatus  SimulatedSessionStatus @default(not_started) @map("simulated_session_status")
+  rejectedByDoctorId      String?                @map("rejected_by_doctor_id") @db.Uuid
+  rejectionReason         String?                @map("rejection_reason")
+  rejectedAt              DateTime?              @map("rejected_at") @db.Timestamptz(6)
+  emergencyWarningShown   Boolean                @default(false) @map("emergency_warning_shown")
   simulatedAttachmentsJson Json               @default("[]") @map("simulated_attachments_json")
   deviceId                 String             @map("device_id")
   revision                Int                @default(1)
@@ -252,9 +274,11 @@ model ConsultationRequest {
   creator             User                  @relation("ConsultationCreator", fields: [createdBy], references: [id])
   assignedDoctor      User?                 @relation("ConsultationDoctor", fields: [assignedDoctorId], references: [id])
   modeSelectedDoctor  User?                 @relation("ConsultationModeDoctor", fields: [modeSelectedByDoctorId], references: [id])
+  rejectedByDoctor    User?                 @relation("ConsultationRejectedDoctor", fields: [rejectedByDoctorId], references: [id])
   observations        ClinicalObservation[]
   aiDraft             AiDraft?
   doctorNote          DoctorNote?
+  demoPrescription    DemoPrescription?
   messages            ConsultationMessage[]
   referrals           Referral[]
   followUps           FollowUp[]
@@ -325,6 +349,27 @@ model DoctorNote {
   doctor              User                @relation(fields: [doctorId], references: [id])
 
   @@map("doctor_notes")
+}
+
+// Fictional demo prescription only — never suggests dosages; not valid for dispensing
+model DemoPrescription {
+  id                    String   @id @default(uuid()) @db.Uuid
+  consultationRequestId String   @unique @map("consultation_request_id") @db.Uuid
+  patientId             String   @map("patient_id") @db.Uuid
+  doctorId              String   @map("doctor_id") @db.Uuid
+  isDemo                Boolean  @default(true) @map("is_demo")
+  demoLabel             String   @default("DEMO — Fictional prototype prescription only. Not valid for dispensing.") @map("demo_label")
+  medicationsJson       Json     @default("[]") @map("medications_json")
+  generalAdvice         String   @default("") @map("general_advice")
+  revision              Int      @default(1)
+  createdAtServer       DateTime @default(now()) @map("created_at_server") @db.Timestamptz(6)
+  updatedAtServer       DateTime @updatedAt @map("updated_at_server") @db.Timestamptz(6)
+
+  consultationRequest ConsultationRequest @relation(fields: [consultationRequestId], references: [id])
+  patient             Patient             @relation(fields: [patientId], references: [id])
+  doctor              User                @relation(fields: [doctorId], references: [id])
+
+  @@map("demo_prescriptions")
 }
 
 model ConsultationMessage {

@@ -32,6 +32,7 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
       "follow_ups",
       "referrals",
       "consultation_messages",
+      "demo_prescriptions",
       "doctor_notes",
       "ai_drafts",
       "clinical_observations",

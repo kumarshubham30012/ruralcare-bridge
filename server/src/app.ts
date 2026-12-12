@@ -7,6 +7,7 @@ import { createAuthMiddleware } from './middleware/auth.js'
 import { createAuthRouter } from './routes/auth.js'
 import { createConsentsRouter } from './routes/consents.js'
 import { createConsultationsRouter } from './routes/consultations.js'
+import { createDoctorRouter } from './routes/doctor.js'
 import { createObservationsRouter } from './routes/observations.js'
 import { createPatientsRouter } from './routes/patients.js'
 import { createRolesRouter } from './routes/roles.js'
@@ -82,6 +83,7 @@ export function createApp({
     app.use('/api/consents', createConsentsRouter({ prisma, authMiddleware }))
     app.use('/api/observations', createObservationsRouter({ prisma, authMiddleware }))
     app.use('/api/consultations', createConsultationsRouter({ prisma, authMiddleware }))
+    app.use('/api/doctor', createDoctorRouter({ prisma, authMiddleware }))
   }
 
   return app

@@ -33,6 +33,14 @@ const FORBIDDEN_AUDIT_KEYS = new Set([
   'phone_number',
   'villagelocality',
   'village_locality',
+  'medications',
+  'medicationsjson',
+  'medications_json',
+  'generaladvice',
+  'general_advice',
+  'rejectionreason',
+  'rejection_reason',
+  'prescription',
 ])
 
 function assertSafeAuditMetadata(value: unknown): void {
