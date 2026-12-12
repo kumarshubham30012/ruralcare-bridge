@@ -197,21 +197,33 @@ erDiagram
 - `server_seq` (`BIGSERIAL`, NOT NULL)
 - `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
 
-### 3.9 `referrals` & `follow_ups` (Closed-Loop Care)
+### 3.9 `referrals`, `referral_status_history`, `follow_ups` & `in_app_notifications` (Closed-Loop Care)
 - **`referrals`**:
   - `id` (`UUID`, PK)
   - `consultation_request_id` (`UUID`, NOT NULL, FK -> `consultation_requests.id`)
   - `patient_id` (`UUID`, NOT NULL, FK -> `patients.id`)
-  - `created_by_doctor_id` (`UUID`, NOT NULL, FK -> `users.id`)
+  - `created_by` (`UUID`, NOT NULL, FK -> `users.id`)
   - `target_facility_type` (`TEXT`, NOT NULL — `'CHC'|'District_Hospital'|'PHC'|'Emergency'`)
   - `target_facility_name` (`TEXT`, NOT NULL)
   - `reason_category` (`TEXT`, NOT NULL — structured enum/category preventing one-word notes)
   - `clinical_summary` (`TEXT`, NOT NULL, `CHECK (char_length(trim(clinical_summary)) >= 15)`)
-  - `status` (`TEXT`, NOT NULL DEFAULT `'pending'`, `CHECK (status IN ('pending','acknowledged','completed','missed'))`)
+  - `status` (`TEXT`, NOT NULL DEFAULT `'created'`, `CHECK (status IN ('created','awaiting_acceptance','accepted','appointment_scheduled','patient_attended','feedback_pending','feedback_received','closed'))`)
+  - `appointment_date` (`DATE`, nullable)
+  - `feedback_notes` (`TEXT`, nullable)
   - `revision` (`INTEGER`, NOT NULL DEFAULT `1`)
   - `server_seq` (`BIGSERIAL`, NOT NULL)
   - `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
   - `updated_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+- **`referral_status_history`**:
+  - `id` (`UUID`, PK)
+  - `referral_id` (`UUID`, NOT NULL, FK -> `referrals.id`)
+  - `from_status` (`ReferralStatus`, nullable)
+  - `to_status` (`ReferralStatus`, NOT NULL)
+  - `changed_by_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
+  - `changed_by_role` (`UserRole`, NOT NULL)
+  - `note` (`TEXT`, nullable)
+  - `changed_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
 
 - **`follow_ups`**:
   - `id` (`UUID`, PK)
@@ -219,11 +231,23 @@ erDiagram
   - `patient_id` (`UUID`, NOT NULL, FK -> `patients.id`)
   - `scheduled_date` (`DATE`, NOT NULL)
   - `instructions` (`TEXT`, NOT NULL)
-  - `status` (`TEXT`, NOT NULL DEFAULT `'scheduled'`, `CHECK (status IN ('scheduled','completed','missed','rescheduled'))`)
+  - `status` (`TEXT`, NOT NULL DEFAULT `'scheduled'` — `missed` is computed when listed if `status = 'scheduled'` and `scheduled_date < CURRENT_DATE`, not stored)
   - `revision` (`INTEGER`, NOT NULL DEFAULT `1`)
   - `server_seq` (`BIGSERIAL`, NOT NULL)
   - `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
   - `updated_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
+
+- **`in_app_notifications`** *(in-app only — never SMS, WhatsApp, or email)*:
+  - `id` (`UUID`, PK)
+  - `recipient_user_id` (`UUID`, NOT NULL, FK -> `users.id`)
+  - `event_type` (`TEXT`, NOT NULL)
+  - `title` (`TEXT`, NOT NULL)
+  - `plain_message` (`TEXT`, NOT NULL)
+  - `entity_type` (`TEXT`, NOT NULL)
+  - `entity_id` (`UUID`, NOT NULL)
+  - `is_read` (`BOOLEAN`, NOT NULL DEFAULT `FALSE`)
+  - `read_at` (`TIMESTAMPTZ`, nullable)
+  - `created_at_server` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
 
 ### 3.10 `sync_events`, `sync_conflicts` & `audit_logs`
 - **`sync_events`** *(single idempotency table)*:

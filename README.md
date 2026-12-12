@@ -49,3 +49,9 @@ Offline-first telehealth web prototype designed for low-connectivity rural setti
 ## Phase 5 Doctor Module Notes
 
 - Approved/demo-verified doctors access `/api/doctor/*` and `/doctor` for queue review, accept/reject actions, patient history/observations/simulated attachment inspection, informational network hints with doctor-chosen modes (`video`, `audio`, `text`, `asynchronous`), visibly labelled `SIMULATED` session controls/messages (no live video/audio), separate `doctor_notes`, `DEMO` prescriptions (with zero app dosage suggestions), and availability settings (`available`, `busy`, `offline`).
+
+## Phase 6 Referral, Follow-Up & In-App Notifications Notes
+
+- `/api/referrals` enforces an 8-state referral lifecycle (`created`, `awaiting_acceptance`, `accepted`, `appointment_scheduled`, `patient_attended`, `feedback_pending`, `feedback_received`, `closed`), role-gated transitions, and writes every change to `referral_status_history`.
+- `/api/follow-ups` supports scheduling, completion, and listing where overdue `scheduled` follow-ups are computed as `missed` at read time rather than stored.
+- `/api/notifications` provides in-app read/unread notifications polled every 30 seconds (no SMS, WhatsApp, or email), and `/api/worker/operations` aggregates facility pending consultations, missed follow-ups, and referrals awaiting feedback.
