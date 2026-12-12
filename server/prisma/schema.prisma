@@ -104,7 +104,8 @@ model Facility {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  users User[]
+  users    User[]
+  patients Patient[]
 
   @@map("facilities")
 }
@@ -177,6 +178,7 @@ model Patient {
   villageLocality       String   @map("village_locality")
   phoneNumber           String?  @map("phone_number")
   preferredLanguage     String   @default("en") @map("preferred_language")
+  facilityId            String?  @map("facility_id") @db.Uuid
   createdBy             String   @map("created_by") @db.Uuid
   deviceId              String   @map("device_id")
   revision              Int      @default(1)
@@ -187,6 +189,7 @@ model Patient {
   updatedAtServer       DateTime @updatedAt @map("updated_at_server") @db.Timestamptz(6)
 
   linkedUser           User?                 @relation("PatientLinkedUser", fields: [linkedUserId], references: [id])
+  facility             Facility?             @relation(fields: [facilityId], references: [id])
   creator              User                  @relation("PatientCreator", fields: [createdBy], references: [id])
   consentRecords       ConsentRecord[]
   consultationRequests ConsultationRequest[]
@@ -196,6 +199,7 @@ model Patient {
 
   @@index([serverSeq])
   @@index([createdBy])
+  @@index([facilityId])
   @@map("patients")
 }
 
@@ -233,8 +237,9 @@ model ConsultationRequest {
   selectedMode            ConsultationMode?  @map("selected_mode")
   modeSelectedByDoctorId  String?            @map("mode_selected_by_doctor_id") @db.Uuid
   modeSelectedAt          DateTime?          @map("mode_selected_at") @db.Timestamptz(6)
-  emergencyWarningShown   Boolean            @default(false) @map("emergency_warning_shown")
-  deviceId                String             @map("device_id")
+  emergencyWarningShown    Boolean            @default(false) @map("emergency_warning_shown")
+  simulatedAttachmentsJson Json               @default("[]") @map("simulated_attachments_json")
+  deviceId                 String             @map("device_id")
   revision                Int                @default(1)
   hasUnresolvedConflict   Boolean            @default(false) @map("has_unresolved_conflict")
   serverSeq               BigInt             @default(autoincrement()) @map("server_seq")
