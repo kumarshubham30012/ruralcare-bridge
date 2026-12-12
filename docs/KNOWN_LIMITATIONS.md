@@ -18,6 +18,7 @@
 9. **Background Sync Browser Limits:** Automatic background sync (`SyncManager`) is unsupported in several browsers (notably iOS Safari). Reliable syncing depends on foreground `online` triggers and the manual **"Sync Now"** action.
 10. **Shared-Device Local Cache Risk:** Offline records sit in browser IndexedDB between syncs. On shared devices, data confidentiality depends on users locking the device and using the logout cache-clear workflow.
 11. **Free-Tier Hosting Tradeoffs:** If hosted on free cloud tiers rather than local Docker: Render Free web services spin down after 15 minutes of idle time (~1 minute cold start), Render Free PostgreSQL expires after 30 days, and Supabase Free pauses after 7 days of inactivity (`TECH_STACK_AND_FREE_TIER.md`).
+12. **Facility-Scoped Worker Access & Simulated Attachments (Phase 4):** Health-worker patient search and reads are strictly scoped to the worker's `facility_id`; self-registered patients without a facility assignment cannot be looked up across facilities by workers yet. Report uploads store simulated metadata (`simulatedAttachmentsJson`) only—no real files are uploaded or stored.
 
 ---
 

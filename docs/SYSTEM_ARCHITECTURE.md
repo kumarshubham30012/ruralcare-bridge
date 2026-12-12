@@ -62,6 +62,7 @@ flowchart TB
 - **Security & Auth Layer:** `helmet` security headers, strict CORS allowlist, `express-rate-limit` on `/api/auth/login`, HTTP-only signed session/JWT cookies (or bearer token with strict expiry), password verification (`argon2`/`bcrypt`), and `requireRole(...)` + `requireVerifiedDoctor` middleware.
 - **Sync Push/Pull Engine (`/api/sync/push`, `/api/sync/pull`):** Processes batched client mutations inside PostgreSQL transactions, checks `sync_idempotency_keys`, enforces `expected_revision` optimistic concurrency on mutable tables, inserts append-only `clinical_observations`, detects observation disagreements, and records `sync_conflicts` rather than silently overwriting.
 - **Deterministic AI Mock Adapter (`server/src/ai/`):** Pure TypeScript module invoked server-side when a consultation request is synced/updated. Produces structured summary, missing-field prompts, and rule-based warning highlights into `ai_drafts`. Never writes to `doctor_notes`.
+- **Patient & Worker Intake Endpoints (Phase 4):** `/api/patients` (facility-scoped search & registration), `/api/consents`, `/api/observations` (insert-only), and `/api/consultations` (consent-checked, idempotent via `sync_events`, `simulatedAttachmentsJson` metadata only).
 - **Clinical & Admin Endpoints:** Consultation queue, mode selection, text/async messages, doctor-approved notes, structured referrals, follow-up tracking, in-app reminders, and fictional doctor verification.
 
 ### 2.5 PostgreSQL 16 Database
