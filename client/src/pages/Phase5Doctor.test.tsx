@@ -211,7 +211,7 @@ describe('Phase 5 DoctorPage workflows', () => {
     })
 
     // Patient history, vitals, simulated attachments, no AI drafts
-    expect(screen.getByText(/Blood Pressure: 118\/78 mmHg/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Blood Pressure: 118\/78 mmHg/).length).toBeGreaterThan(0)
     expect(screen.getByText(/demo-report\.pdf/)).toBeInTheDocument()
     expect(screen.queryByText(/DRAFT — AI Assistant/i)).not.toBeInTheDocument()
 

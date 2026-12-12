@@ -1,5 +1,6 @@
 import { Bell } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   listNotifications,
   markAllNotificationsRead,
@@ -12,6 +13,7 @@ import { Button } from './ui'
 export const NOTIFICATION_POLL_INTERVAL_MS = 30_000
 
 export function NotificationBell() {
+  const { t } = useTranslation()
   const { user, skipInitialFetch } = useAuth()
   const [open, setOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
@@ -121,10 +123,10 @@ export function NotificationBell() {
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
               <p className="text-sm font-bold text-[var(--color-ink-primary)]">
-                In-App Notifications
+                {t('notifications.heading')}
               </p>
               <p className="text-[11px] text-[var(--color-ink-secondary)]">
-                In-app only (no SMS, WhatsApp, or email) · Polls every 30s
+                {t('notifications.inAppOnlyNotice')}
               </p>
             </div>
             {unreadCount > 0 ? (

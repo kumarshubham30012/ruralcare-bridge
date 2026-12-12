@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { DemoMedicationItem, DoctorCaseDetail } from '../../api/doctorApi'
+import { VoiceInputControl } from '../VoiceInputControl'
 import { Banner, Button, Card, FormField } from '../ui'
 
 export interface DoctorNotesAndPrescriptionProps {
@@ -101,6 +102,13 @@ export function DoctorNotesAndPrescription({
               className="w-full rounded-lg border border-[var(--color-border-strong)] bg-white px-3.5 py-2.5 text-sm"
             />
           </div>
+
+          <VoiceInputControl
+            disabled={!canEditClinicalRecords || busy}
+            onTranscript={(spoken) =>
+              setAssessmentNotes((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+            }
+          />
 
           <div className="flex flex-col gap-1.5">
             <label

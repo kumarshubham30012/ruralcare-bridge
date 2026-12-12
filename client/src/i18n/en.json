@@ -131,7 +131,33 @@
     "modeVideo": "Video (Simulated)",
     "modeAudio": "Audio (Simulated)",
     "modeText": "Text",
-    "modeAsync": "Asynchronous"
+    "modeAsync": "Asynchronous",
+    "aiPanelTitle": "AI Assistant Draft (Simulated)",
+    "aiPanelSubtitle": "Rule-based intake summary beside original source observations. Draft only — never auto-converted into a clinical note.",
+    "aiGenerateButton": "Generate Simulated AI Draft",
+    "aiRefreshButton": "Refresh Simulated Draft",
+    "aiSourceHeading": "Original Source Data (Observations)",
+    "aiDraftHeading": "DRAFT (Simulated) — Intake Summary",
+    "aiMissingHeading": "Missing intake fields",
+    "aiWarningHeading": "Items flagged for doctor attention",
+    "aiApproveHeading": "Approve Draft & Create New Clinical Note",
+    "aiApproveButton": "Approve Draft & Create Clinical Note",
+    "aiRejectButton": "Reject Draft",
+    "aiApprovedProvenance": "Approved — linked as provenance to a separate doctor clinical note; original draft preserved.",
+    "aiRejectedBadge": "Rejected by doctor"
+  },
+  "voiceInput": {
+    "heading": "Optional Voice Dictation (Off by Default)",
+    "privacyNotice": "Browser speech recognition services may send audio to external browser or OS speech servers. Dictation text is experimental and unverified.",
+    "consentLabel": "I consent to enable experimental browser speech input for this note",
+    "startButton": "Start Voice Input",
+    "stopButton": "Stop Voice Input",
+    "listening": "Listening (experimental)...",
+    "unsupported": "Browser speech recognition is not supported on this browser."
+  },
+  "notifications": {
+    "heading": "In-App Notifications",
+    "inAppOnlyNotice": "In-app only (no SMS, WhatsApp, or email) · Polls every 30s"
   },
   "admin": {
     "title": "Admin Workspace",

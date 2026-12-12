@@ -124,6 +124,24 @@ export interface DoctorHistoryEntry {
   } | null
 }
 
+export interface AiDraftRecord {
+  id: string
+  consultationRequestId: string
+  adapterName: string
+  status: 'draft' | 'approved' | 'rejected'
+  isDraft: true
+  isSimulated: true
+  disclaimer: string
+  structuredSummary: string
+  missingInfo: string[]
+  warningFlags: string[]
+  sourceObservationIds: string[]
+  reviewedByDoctorId: string | null
+  reviewedAt: string | null
+  reviewNotes: string | null
+  generatedAt: string
+}
+
 export interface DoctorCaseDetail {
   simulatedLabel: string
   consultation: {
@@ -169,6 +187,7 @@ export interface DoctorCaseDetail {
   observations: DoctorObservationRecord[]
   patientHistory: DoctorHistoryEntry[]
   doctorNote: DoctorNoteRecord | null
+  aiDraft?: AiDraftRecord
   demoPrescription: DemoPrescriptionRecord | null
   referrals: ReferralRecord[]
   followUps: FollowUpRecord[]
@@ -314,4 +333,44 @@ export async function saveDemoPrescription(
     },
   )
   return data.demoPrescription
+}
+
+export async function generateAiDraft(consultationId: string): Promise<AiDraftRecord> {
+  const data = await doctorApiJson<{ aiDraft: AiDraftRecord }>(
+    `/api/doctor/consultations/${encodeURIComponent(consultationId)}/ai-draft`,
+    { method: 'POST', body: JSON.stringify({}) },
+  )
+  return data.aiDraft
+}
+
+export async function approveAiDraft(
+  consultationId: string,
+  payload: {
+    assessmentNotes: string
+    adviceAndPrescription: string
+    reviewNotes?: string
+    finalizeConsultation: boolean
+  },
+): Promise<{ aiDraft: AiDraftRecord; doctorNote: DoctorNoteRecord }> {
+  return doctorApiJson(
+    `/api/doctor/consultations/${encodeURIComponent(consultationId)}/ai-draft/approve`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export async function rejectAiDraft(
+  consultationId: string,
+  reviewNotes: string,
+): Promise<AiDraftRecord> {
+  const data = await doctorApiJson<{ aiDraft: AiDraftRecord }>(
+    `/api/doctor/consultations/${encodeURIComponent(consultationId)}/ai-draft/reject`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reviewNotes }),
+    },
+  )
+  return data.aiDraft
 }

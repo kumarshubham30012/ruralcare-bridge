@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   acceptConsultation,
+  approveAiDraft,
+  generateAiDraft,
   getDoctorAvailability,
   getDoctorCaseDetail,
   getDoctorQueue,
+  rejectAiDraft,
   rejectConsultation,
   saveDemoPrescription,
   saveDoctorNote,
@@ -30,6 +33,7 @@ import {
   type ReferralStatus,
 } from '../api/phase6Api'
 import { ObservationList } from '../components/ObservationList'
+import { DoctorAiDraftPanel } from '../components/doctor/DoctorAiDraftPanel'
 import { DoctorNotesAndPrescription } from '../components/doctor/DoctorNotesAndPrescription'
 import { DoctorReferralAndFollowUpPanel } from '../components/doctor/DoctorReferralAndFollowUpPanel'
 import { SimulatedSessionPanel } from '../components/doctor/SimulatedSessionPanel'
@@ -385,6 +389,59 @@ export function DoctorPage() {
     }
   }
 
+  const handleGenerateAiDraft = async () => {
+    if (!caseDetail) return
+    setActionBusy(true)
+    setError(null)
+    setFeedback(null)
+    try {
+      await generateAiDraft(caseDetail.consultation.id)
+      await loadCase(caseDetail.consultation.id)
+      setFeedback('Simulated AI draft generated for doctor review.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to generate AI draft')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleApproveAiDraft = async (payload: {
+    assessmentNotes: string
+    adviceAndPrescription: string
+    reviewNotes?: string
+    finalizeConsultation: boolean
+  }) => {
+    if (!caseDetail) return
+    setActionBusy(true)
+    setError(null)
+    setFeedback(null)
+    try {
+      await approveAiDraft(caseDetail.consultation.id, payload)
+      await Promise.all([refreshQueue(), loadCase(caseDetail.consultation.id)])
+      setFeedback('AI draft approved and linked to new clinical note.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to approve AI draft')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleRejectAiDraft = async (reviewNotes: string) => {
+    if (!caseDetail) return
+    setActionBusy(true)
+    setError(null)
+    setFeedback(null)
+    try {
+      await rejectAiDraft(caseDetail.consultation.id, reviewNotes)
+      await loadCase(caseDetail.consultation.id)
+      setFeedback('AI draft marked rejected.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reject AI draft')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-5">
       <Banner variant="demo" title={t('banners.demoTitle')}>
@@ -719,6 +776,14 @@ export function DoctorPage() {
                 onSelectMode={handleSelectMode}
                 onUpdateSessionStatus={handleSessionStatus}
                 onSendMessage={handleSendMessage}
+              />
+
+              <DoctorAiDraftPanel
+                detail={caseDetail}
+                busy={actionBusy}
+                onGenerateDraft={handleGenerateAiDraft}
+                onApproveDraft={handleApproveAiDraft}
+                onRejectDraft={handleRejectAiDraft}
               />
 
               <DoctorNotesAndPrescription
