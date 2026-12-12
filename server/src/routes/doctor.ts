@@ -1,7 +1,8 @@
 import crypto from 'node:crypto'
 import { Router, type Request, type Response } from 'express'
-import type { ConsultationRequest, Prisma, PrismaClient } from '../generated/prisma/client.js'
+import type { AiDraft, ConsultationRequest, Prisma, PrismaClient } from '../generated/prisma/client.js'
 import type { createAuthMiddleware } from '../middleware/auth.js'
+import { defaultAiProvider } from '../ai/deterministicMockProvider.js'
 import {
   acceptConsultationSchema,
   createDoctorMessageSchema,
@@ -13,6 +14,7 @@ import {
   updateAvailabilitySchema,
   updateSessionStatusSchema,
 } from '../schemas/phase5.js'
+import { approveAiDraftSchema, rejectAiDraftSchema } from '../schemas/phase8.js'
 import { recordAuditLog } from '../services/audit.js'
 import { getAuthUserOrThrow, isValidUuid, serializeObservation } from './phase4Access.js'
 import { getTodayUtcDateString, serializeFollowUp, serializeReferral } from './phase6Access.js'
@@ -75,6 +77,26 @@ async function loadConsultationForDoctor(
   }
 
   return { consultation }
+}
+
+function serializeAiDraft(draft: AiDraft) {
+  return {
+    id: draft.id,
+    consultationRequestId: draft.consultationRequestId,
+    adapterName: draft.adapterName,
+    status: draft.status,
+    isDraft: draft.isDraft,
+    isSimulated: draft.isSimulated,
+    disclaimer: draft.disclaimer,
+    structuredSummary: draft.structuredSummary,
+    missingInfo: draft.missingInfoJson,
+    warningFlags: draft.warningFlagsJson,
+    sourceObservationIds: draft.sourceObservationIds,
+    reviewedByDoctorId: draft.reviewedByDoctorId,
+    reviewedAt: draft.reviewedAt?.toISOString() ?? null,
+    reviewNotes: draft.reviewNotes,
+    generatedAt: draft.generatedAt.toISOString(),
+  }
 }
 
 function sendScopedError(
@@ -273,6 +295,7 @@ export function createDoctorRouter({ prisma, authMiddleware }: DoctorRouterDeps)
           orderBy: [{ clientCreatedAt: 'desc' }, { serverReceivedAt: 'desc' }],
         },
         doctorNote: true,
+        aiDraft: true,
         demoPrescription: true,
         referrals: {
           include: {
@@ -395,6 +418,7 @@ export function createDoctorRouter({ prisma, authMiddleware }: DoctorRouterDeps)
         demoPrescription: past.demoPrescription,
       })),
       doctorNote: detail.doctorNote,
+      ...(detail.aiDraft ? { aiDraft: serializeAiDraft(detail.aiDraft) } : {}),
       demoPrescription: detail.demoPrescription,
       referrals: detail.referrals.map((r) => serializeReferral(r, authUser.role)),
       followUps: detail.followUps.map((f) => serializeFollowUp(f, getTodayUtcDateString())),
@@ -1111,6 +1135,285 @@ export function createDoctorRouter({ prisma, authMiddleware }: DoctorRouterDeps)
     })
 
     res.status(200).json({ demoPrescription: updated })
+  })
+
+  router.post('/consultations/:id/ai-draft', async (req: Request, res: Response) => {
+    const authUser = getAuthUserOrThrow(req)
+    const consultationId = String(req.params.id)
+    const access = await loadConsultationForDoctor(prisma, consultationId, authUser.id)
+    if ('errorStatus' in access) {
+      sendScopedError(res, access)
+      return
+    }
+
+    const existing = await prisma.aiDraft.findUnique({
+      where: { consultationRequestId: consultationId },
+    })
+    if (existing && existing.status === 'approved') {
+      res.status(409).json({
+        error: {
+          code: 'AI_DRAFT_ALREADY_APPROVED',
+          message: 'Approved AI draft cannot be overwritten',
+        },
+      })
+      return
+    }
+
+    const detail = await prisma.consultationRequest.findUniqueOrThrow({
+      where: { id: consultationId },
+      include: {
+        patient: { select: { ageYears: true, sex: true } },
+        observations: { orderBy: [{ clientCreatedAt: 'asc' }] },
+      },
+    })
+
+    const generated = defaultAiProvider.generateDraft({
+      consultationId: detail.id,
+      patientAgeYears: detail.patient.ageYears,
+      patientSex: detail.patient.sex,
+      chiefComplaintSummary: detail.chiefComplaintSummary,
+      observations: detail.observations.map((o) => ({
+        id: o.id,
+        observationType: o.observationType,
+        valueJson: o.valueJson as Record<string, unknown>,
+        clientCreatedAt: o.clientCreatedAt.toISOString(),
+      })),
+    })
+
+    const saved = existing
+      ? await prisma.aiDraft.update({
+          where: { id: existing.id },
+          data: {
+            adapterName: generated.adapterName,
+            status: 'draft',
+            isDraft: true,
+            isSimulated: true,
+            disclaimer: generated.disclaimer,
+            structuredSummary: generated.structuredSummary,
+            missingInfoJson: generated.missingInfo as Prisma.InputJsonValue,
+            warningFlagsJson: generated.warningFlags as Prisma.InputJsonValue,
+            sourceObservationIds: generated.sourceObservationIds,
+            reviewedByDoctorId: null,
+            reviewedAt: null,
+            reviewNotes: null,
+          },
+        })
+      : await prisma.aiDraft.create({
+          data: {
+            id: crypto.randomUUID(),
+            consultationRequestId: consultationId,
+            adapterName: generated.adapterName,
+            status: 'draft',
+            isDraft: true,
+            isSimulated: true,
+            disclaimer: generated.disclaimer,
+            structuredSummary: generated.structuredSummary,
+            missingInfoJson: generated.missingInfo as Prisma.InputJsonValue,
+            warningFlagsJson: generated.warningFlags as Prisma.InputJsonValue,
+            sourceObservationIds: generated.sourceObservationIds,
+          },
+        })
+
+    await recordAuditLog(prisma, {
+      actorUserId: authUser.id,
+      actorRole: authUser.role,
+      action: 'AI_DRAFT_GENERATED',
+      targetType: 'ai_draft',
+      targetId: saved.id,
+      metadata: {
+        consultationRequestId: consultationId,
+        aiDraftId: saved.id,
+        sourceCount: generated.sourceObservationIds.length,
+        isDraft: true,
+        isSimulated: true,
+      },
+    })
+
+    res.status(existing ? 200 : 201).json({ aiDraft: serializeAiDraft(saved) })
+  })
+
+  router.post('/consultations/:id/ai-draft/approve', async (req: Request, res: Response) => {
+    const authUser = getAuthUserOrThrow(req)
+    const parsed = approveAiDraftSchema.safeParse(req.body)
+    if (!parsed.success) {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_AI_APPROVAL_INPUT',
+          message: 'Explicit clinical note text is required to approve an AI draft',
+          details: parsed.error.flatten().fieldErrors,
+        },
+      })
+      return
+    }
+
+    const consultationId = String(req.params.id)
+    const access = await loadConsultationForDoctor(prisma, consultationId, authUser.id, {
+      requireAssignedToSelf: true,
+    })
+    if ('errorStatus' in access) {
+      sendScopedError(res, access)
+      return
+    }
+
+    const existingDraft = await prisma.aiDraft.findUnique({
+      where: { consultationRequestId: consultationId },
+    })
+    if (!existingDraft) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'AI draft not found' } })
+      return
+    }
+
+    if (existingDraft.status !== 'draft') {
+      res.status(409).json({
+        error: {
+          code: 'INVALID_AI_DRAFT_STATE',
+          message: `AI draft is already ${existingDraft.status}`,
+        },
+      })
+      return
+    }
+
+    const existingNote = await prisma.doctorNote.findUnique({
+      where: { consultationRequestId: consultationId },
+    })
+    if (existingNote) {
+      if (existingNote.doctorId !== authUser.id) {
+        res.status(403).json({
+          error: { code: 'FORBIDDEN', message: 'Cannot overwrite another doctor’s clinical note' },
+        })
+        return
+      }
+      res.status(409).json({
+        error: {
+          code: 'NOTE_ALREADY_EXISTS',
+          message: 'A clinical note already exists for this consultation',
+        },
+      })
+      return
+    }
+
+    const noteId = crypto.randomUUID()
+    const { aiDraft, doctorNote } = await prisma.$transaction(async (tx) => {
+      const updatedDraft = await tx.aiDraft.update({
+        where: { id: existingDraft.id },
+        data: {
+          status: 'approved',
+          reviewedByDoctorId: authUser.id,
+          reviewedAt: new Date(),
+          reviewNotes: parsed.data.reviewNotes ?? null,
+        },
+      })
+
+      const createdNote = await tx.doctorNote.create({
+        data: {
+          id: noteId,
+          consultationRequestId: consultationId,
+          doctorId: authUser.id,
+          sourceAiDraftId: existingDraft.id,
+          assessmentNotes: parsed.data.assessmentNotes,
+          adviceAndPrescription: parsed.data.adviceAndPrescription,
+          isSimulatedSession: true,
+        },
+      })
+
+      if (parsed.data.finalizeConsultation) {
+        await tx.consultationRequest.update({
+          where: { id: consultationId },
+          data: {
+            status: 'completed',
+            simulatedSessionStatus: 'simulated_ended',
+            revision: { increment: 1 },
+          },
+        })
+      }
+
+      return { aiDraft: updatedDraft, doctorNote: createdNote }
+    })
+
+    await recordAuditLog(prisma, {
+      actorUserId: authUser.id,
+      actorRole: authUser.role,
+      action: 'AI_DRAFT_APPROVED',
+      targetType: 'ai_draft',
+      targetId: aiDraft.id,
+      metadata: {
+        consultationRequestId: consultationId,
+        aiDraftId: aiDraft.id,
+        doctorNoteId: doctorNote.id,
+        finalized: parsed.data.finalizeConsultation,
+      },
+    })
+
+    res.status(201).json({
+      aiDraft: serializeAiDraft(aiDraft),
+      doctorNote,
+    })
+  })
+
+  router.post('/consultations/:id/ai-draft/reject', async (req: Request, res: Response) => {
+    const authUser = getAuthUserOrThrow(req)
+    const parsed = rejectAiDraftSchema.safeParse(req.body)
+    if (!parsed.success) {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_AI_REJECT_INPUT',
+          message: 'A rejection review note (3-500 characters) is required',
+          details: parsed.error.flatten().fieldErrors,
+        },
+      })
+      return
+    }
+
+    const consultationId = String(req.params.id)
+    const access = await loadConsultationForDoctor(prisma, consultationId, authUser.id, {
+      requireAssignedToSelf: true,
+    })
+    if ('errorStatus' in access) {
+      sendScopedError(res, access)
+      return
+    }
+
+    const existingDraft = await prisma.aiDraft.findUnique({
+      where: { consultationRequestId: consultationId },
+    })
+    if (!existingDraft) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'AI draft not found' } })
+      return
+    }
+
+    if (existingDraft.status !== 'draft') {
+      res.status(409).json({
+        error: {
+          code: 'INVALID_AI_DRAFT_STATE',
+          message: `AI draft is already ${existingDraft.status}`,
+        },
+      })
+      return
+    }
+
+    const updatedDraft = await prisma.aiDraft.update({
+      where: { id: existingDraft.id },
+      data: {
+        status: 'rejected',
+        reviewedByDoctorId: authUser.id,
+        reviewedAt: new Date(),
+        reviewNotes: parsed.data.reviewNotes,
+      },
+    })
+
+    await recordAuditLog(prisma, {
+      actorUserId: authUser.id,
+      actorRole: authUser.role,
+      action: 'AI_DRAFT_REJECTED',
+      targetType: 'ai_draft',
+      targetId: updatedDraft.id,
+      metadata: {
+        consultationRequestId: consultationId,
+        aiDraftId: updatedDraft.id,
+      },
+    })
+
+    res.status(200).json({ aiDraft: serializeAiDraft(updatedDraft) })
   })
 
   return router

@@ -45,6 +45,12 @@ const FORBIDDEN_AUDIT_KEYS = new Set([
   'feedbacknotes',
   'feedback_notes',
   'note',
+  'missinginfojson',
+  'missing_info_json',
+  'warningflagsjson',
+  'warning_flags_json',
+  'reviewnotes',
+  'review_notes',
 ])
 
 function assertSafeAuditMetadata(value: unknown): void {

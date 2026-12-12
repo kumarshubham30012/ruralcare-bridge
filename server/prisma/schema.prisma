@@ -39,6 +39,12 @@ enum SimulatedSessionStatus {
   simulated_ended
 }
 
+enum AiDraftStatus {
+  draft
+  approved
+  rejected
+}
+
 enum Sex {
   female
   male
@@ -156,6 +162,7 @@ model User {
   rejectedConsultations     ConsultationRequest[] @relation("ConsultationRejectedDoctor")
   recordedObservations      ClinicalObservation[]
   authoredDoctorNotes       DoctorNote[]
+  reviewedAiDrafts          AiDraft[]             @relation("AiDraftReviewer")
   demoPrescriptions         DemoPrescription[]
   sentMessages              ConsultationMessage[]
   createdReferrals          Referral[]
@@ -324,18 +331,25 @@ model ClinicalObservation {
 }
 
 model AiDraft {
-  id                    String   @id @default(uuid()) @db.Uuid
-  consultationRequestId String   @unique @map("consultation_request_id") @db.Uuid
-  adapterName           String   @map("adapter_name")
-  isDraft               Boolean  @default(true) @map("is_draft")
-  disclaimer            String   @default("DRAFT — AI assistant output for doctor review only. Not a diagnosis, triage, or prescription.")
-  structuredSummary     String   @map("structured_summary")
-  missingInfoJson       Json     @default("[]") @map("missing_info_json")
-  warningFlagsJson      Json     @default("[]") @map("warning_flags_json")
-  sourceObservationIds  String[] @map("source_observation_ids") @db.Uuid
-  generatedAt           DateTime @default(now()) @map("generated_at") @db.Timestamptz(6)
+  id                    String        @id @default(uuid()) @db.Uuid
+  consultationRequestId String        @unique @map("consultation_request_id") @db.Uuid
+  adapterName           String        @map("adapter_name")
+  status                AiDraftStatus @default(draft)
+  isDraft               Boolean       @default(true) @map("is_draft")
+  isSimulated           Boolean       @default(true) @map("is_simulated")
+  disclaimer            String        @default("DRAFT (Simulated) — AI assistant intake summary for doctor review only. Not clinical advice.")
+  structuredSummary     String        @map("structured_summary")
+  missingInfoJson       Json          @default("[]") @map("missing_info_json")
+  warningFlagsJson      Json          @default("[]") @map("warning_flags_json")
+  sourceObservationIds  String[]      @map("source_observation_ids") @db.Uuid
+  reviewedByDoctorId    String?       @map("reviewed_by_doctor_id") @db.Uuid
+  reviewedAt            DateTime?     @map("reviewed_at") @db.Timestamptz(6)
+  reviewNotes           String?       @map("review_notes")
+  generatedAt           DateTime      @default(now()) @map("generated_at") @db.Timestamptz(6)
 
   consultationRequest ConsultationRequest @relation(fields: [consultationRequestId], references: [id])
+  reviewedByDoctor    User?               @relation("AiDraftReviewer", fields: [reviewedByDoctorId], references: [id])
+  doctorNotes         DoctorNote[]
 
   @@map("ai_drafts")
 }
@@ -344,6 +358,7 @@ model DoctorNote {
   id                    String   @id @default(uuid()) @db.Uuid
   consultationRequestId String   @unique @map("consultation_request_id") @db.Uuid
   doctorId              String   @map("doctor_id") @db.Uuid
+  sourceAiDraftId       String?  @map("source_ai_draft_id") @db.Uuid
   assessmentNotes       String   @map("assessment_notes")
   adviceAndPrescription String   @map("advice_and_prescription")
   isSimulatedSession    Boolean  @default(true) @map("is_simulated_session")
@@ -353,6 +368,7 @@ model DoctorNote {
 
   consultationRequest ConsultationRequest @relation(fields: [consultationRequestId], references: [id])
   doctor              User                @relation(fields: [doctorId], references: [id])
+  sourceAiDraft       AiDraft?            @relation(fields: [sourceAiDraftId], references: [id])
 
   @@map("doctor_notes")
 }
