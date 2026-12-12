@@ -55,3 +55,7 @@ Offline-first telehealth web prototype designed for low-connectivity rural setti
 - `/api/referrals` enforces an 8-state referral lifecycle (`created`, `awaiting_acceptance`, `accepted`, `appointment_scheduled`, `patient_attended`, `feedback_pending`, `feedback_received`, `closed`), role-gated transitions, and writes every change to `referral_status_history`.
 - `/api/follow-ups` supports scheduling, completion, and listing where overdue `scheduled` follow-ups are computed as `missed` at read time rather than stored.
 - `/api/notifications` provides in-app read/unread notifications polled every 30 seconds (no SMS, WhatsApp, or email), and `/api/worker/operations` aggregates facility pending consultations, missed follow-ups, and referrals awaiting feedback.
+
+## Phase 7 Thin Admin Module Notes
+
+- `/api/admin/*` and `/admin` provide admin-only doctor/worker approval (`Demo verification, not an official credential check`), account suspend/reactivate (`isActive` checked on login and every authenticated request), facility registration, user directory, monitoring counts (including runtime-computed missed follow-ups), and filtered non-medical `audit_logs` (IDs and actions only). Admins are blocked (`403`) from creating or editing clinical notes, prescriptions, observations, or referral decisions.

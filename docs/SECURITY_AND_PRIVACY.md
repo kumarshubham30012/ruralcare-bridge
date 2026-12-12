@@ -44,8 +44,9 @@ Per `AGENTS.md`: **Enforce roles on the server, never from frontend state.**
 
 - Doctors register with fictional `full_name`, `qualification`, `registration_number`, and `registration_council`.
 - Accounts start with `verification_status = 'pending'` and `is_demo_credential = TRUE`.
-- An `admin` reviews the details and approves/rejects via `/api/admin/doctors/:id/verify`, writing an entry to `audit_logs`.
-- UI and docs explicitly warn that this is a **fictional demo workflow** and performs no lookup against the National Medical Register or state medical councils.
+- An `admin` reviews the details and approves/rejects via `/api/admin/doctors/:id/verify` (or `/api/admin/workers/:id/verify` for health workers), suspends/reactivates via `/api/admin/users/:id/status` (checked on login and every `requireAuth` session check), registers demo facilities, views aggregated monitoring counts, and queries non-medical `audit_logs` (IDs, actors, actions, timestamps only), writing audit entries without medical text.
+- Admins are server-enforced (`403`) against creating or editing clinical notes, prescriptions, observations, or referral decisions.
+- UI and docs explicitly warn that this is a **fictional demo workflow** (`Demo verification, not an official credential check`) and performs no lookup against the National Medical Register or state medical councils.
 
 ---
 
