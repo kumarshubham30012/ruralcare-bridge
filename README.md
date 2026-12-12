@@ -59,3 +59,9 @@ Offline-first telehealth web prototype designed for low-connectivity rural setti
 ## Phase 7 Thin Admin Module Notes
 
 - `/api/admin/*` and `/admin` provide admin-only doctor/worker approval (`Demo verification, not an official credential check`), account suspend/reactivate (`isActive` checked on login and every authenticated request), facility registration, user directory, monitoring counts (including runtime-computed missed follow-ups), and filtered non-medical `audit_logs` (IDs and actions only). Admins are blocked (`403`) from creating or editing clinical notes, prescriptions, observations, or referral decisions.
+
+## Phase 8 AI Assistance & Language Polish Notes
+
+- `server/src/ai/` defines an `AiProvider` interface implemented by `DeterministicMockAiProvider` (zero external network calls, keys, or banned diagnostic/dosage/triage/safe-to-wait phrasing).
+- Approved doctors can generate, inspect beside source observations, approve (creating a new `doctor_notes` row with `source_ai_draft_id` provenance while keeping `ai_drafts` intact), or reject `Draft` + `Simulated` summaries via `/api/doctor/consultations/:id/ai-draft*`.
+- Optional browser voice input is feature-detected, off by default, and gated behind explicit user consent with an external-audio privacy notice; English/Hindi strings live in manual dictionaries (`client/src/i18n/en.json` and `hi.json`, keeping `NEEDS_NATIVE_SPEAKER_REVIEW`).

@@ -27,8 +27,9 @@ Per `AGENTS.md` and `RESEARCH_NOTES.md` §1.4 & §7:
 ## 3. Data & UI Separation Architecture
 
 1. **Separate Database Table (`ai_drafts`):**
-   - `ai_drafts` has `is_draft BOOLEAN NOT NULL DEFAULT TRUE CHECK (is_draft = TRUE)` and a fixed `disclaimer` column.
-   - Application services have **no** "copy AI draft into prescription" or auto-approve endpoint. A doctor must author and submit `doctor_notes` explicitly.
+   - `ai_drafts` tracks `status ('draft'|'approved'|'rejected')`, `is_draft = TRUE`, `is_simulated = TRUE`, `source_observation_ids`, and a fixed non-clinical `disclaimer`.
+   - Application services have **no** "copy AI draft into prescription" or auto-approve endpoint. Approving via `POST /api/doctor/consultations/:id/ai-draft/approve` (approved doctors only) requires explicit doctor-authored `assessmentNotes`, creates a separate `doctor_notes` row with `source_ai_draft_id` provenance, and leaves the original `ai_drafts` row intact.
+   - Optional browser voice dictation (`SpeechRecognition`) is off by default, feature-detected, requires explicit user consent, and displays a notice that browser speech services may send audio externally.
 2. **Role Visibility Rules:**
    - **Doctor view:** Displays `ai_drafts` in a visually distinct container (dashed border, muted amber/slate header) reading: **`DRAFT — AI Assistant Summary (Not Clinical Advice · Doctor Review Required)`**.
    - **Patient view:** **Never displays `ai_drafts`.** Patients see only doctor-approved `doctor_notes`, structured referrals, and follow-ups.
