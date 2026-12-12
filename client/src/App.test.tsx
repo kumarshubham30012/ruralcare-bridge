@@ -105,28 +105,55 @@ describe('Phase 3 routes, auth integration, and role guards', () => {
     unmount()
 
     const workerUser = makeUser({ role: 'health_worker', approvalStatus: 'approved' })
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ patients: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ consultations: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
     render(
       <MemoryRouter initialEntries={['/worker']}>
         <AppRoutes authProviderProps={{ initialUser: workerUser, skipInitialFetch: true }} />
       </MemoryRouter>,
     )
     expect(screen.getByRole('heading', { name: 'Health Worker Workspace' })).toBeInTheDocument()
-    expect(screen.getByText(/120\/80 mmHg \(10:05\)/i)).toBeInTheDocument()
   })
 
   it('submits Login to /api/auth/login with credentials include and stores nothing in localStorage', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          user: makeUser({
-            role: 'health_worker',
-            username: 'demo.worker.1',
-            displayName: 'Asha Demo Worker 01',
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            user: makeUser({
+              role: 'health_worker',
+              username: 'demo.worker.1',
+              displayName: 'Asha Demo Worker 01',
+            }),
           }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ patients: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ consultations: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
 
     render(
