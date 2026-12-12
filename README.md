@@ -45,3 +45,7 @@ Offline-first telehealth web prototype designed for low-connectivity rural setti
 - `npm run build` — Build `server` and `client`
 - `npm run lint` — Run ESLint on `client` and `server`
 - `npm test` — Run test suites on `client` and `server`
+
+## Phase 5 Doctor Module Notes
+
+- Approved/demo-verified doctors access `/api/doctor/*` and `/doctor` for queue review, accept/reject actions, patient history/observations/simulated attachment inspection, informational network hints with doctor-chosen modes (`video`, `audio`, `text`, `asynchronous`), visibly labelled `SIMULATED` session controls/messages (no live video/audio), separate `doctor_notes`, `DEMO` prescriptions (with zero app dosage suggestions), and availability settings (`available`, `busy`, `offline`).
